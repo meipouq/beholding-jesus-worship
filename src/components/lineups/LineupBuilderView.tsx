@@ -74,32 +74,66 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   const [title, setTitle] = useState(existingLineup?.title || 'Sunday Worship Service');
   const [serviceDate, setServiceDate] = useState(existingLineup?.service_date || new Date().toISOString().slice(0, 10));
   const [serviceTime, setServiceTime] = useState(existingLineup?.service_time || '9:00 AM');
-  // Helper to format multiple leaders into a readable string
+  // Valid member ID set to prevent invisible/ghost IDs (e.g. auth user IDs not in team_members) from inflating counters
+  const validMemberIds = new Set(members.map(m => m.id));
+
+  // Resolve initial leader IDs strictly against existing team_members
+  const resolveLeaderIds = (targetLineup?: ServiceLineup): string[] => {
+    if (targetLineup) {
+      if (targetLineup.worship_leaders && targetLineup.worship_leaders.length > 0) {
+        const valid = targetLineup.worship_leaders
+          .map(l => l.id)
+          .filter(id => validMemberIds.has(id));
+        if (valid.length > 0) return Array.from(new Set(valid)).slice(0, 3);
+      }
+      if (targetLineup.worship_leader_id && validMemberIds.has(targetLineup.worship_leader_id)) {
+        return [targetLineup.worship_leader_id];
+      }
+      if (targetLineup.worship_leader_name) {
+        const nameTokens = targetLineup.worship_leader_name
+          .split(/[,&]/)
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean);
+        const matched = nameTokens
+          .map(tok => members.find(m => m.name.trim().toLowerCase() === tok)?.id)
+          .filter((id): id is string => Boolean(id));
+        if (matched.length > 0) return Array.from(new Set(matched)).slice(0, 3);
+      }
+      return [];
+    }
+
+    // New lineup: pre-select currentUser only if they exist in team_members (by ID or exact name)
+    if (validMemberIds.has(currentUser.id)) return [currentUser.id];
+    const byName = members.find(m => m.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase());
+    return byName ? [byName.id] : [];
+  };
+
+  // Helper to format multiple leaders into a readable string in selection order
   const formatLeaderNames = (ids: string[]): string => {
-    const list = members.filter(m => ids.includes(m.id));
+    const list = ids
+      .map(id => members.find(m => m.id === id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m));
     if (list.length === 0) return currentUser.name;
     if (list.length === 1) return list[0].name;
     if (list.length === 2) return `${list[0].name} & ${list[1].name}`;
     return `${list[0].name}, ${list[1].name} & ${list[2].name}`;
   };
 
-  const [selectedLeaderIds, setSelectedLeaderIds] = useState<string[]>(() => {
-    if (existingLineup?.worship_leaders && existingLineup.worship_leaders.length > 0) {
-      return existingLineup.worship_leaders.map(l => l.id).slice(0, 3);
-    }
-    if (existingLineup?.worship_leader_id) {
-      return [existingLineup.worship_leader_id];
-    }
-    return [currentUser.id];
-  });
-  const worshipLeaderId = selectedLeaderIds[0] || currentUser.id;
+  const [selectedLeaderIds, setSelectedLeaderIds] = useState<string[]>(() => resolveLeaderIds(existingLineup));
+  // Always derive activeLeaderIds strictly from valid visible members so count always matches selected pills!
+  const activeLeaderIds = Array.from(new Set(selectedLeaderIds.filter(id => validMemberIds.has(id)))).slice(0, 3);
+  const worshipLeaderId = activeLeaderIds[0];
   const [theme, setTheme] = useState(existingLineup?.theme || '');
   const [notes, setNotes] = useState(existingLineup?.notes || '');
   const [status, setStatus] = useState<ServiceLineup['status']>(existingLineup?.status || 'draft');
   const [lineupSongs, setLineupSongs] = useState<LineupSongItem[]>(existingLineup?.songs || []);
-  const [selectedVocalistIds, setSelectedVocalistIds] = useState<string[]>(
-    existingLineup?.assigned_vocalists?.map(v => v.id) || [currentUser.id]
-  );
+  const [selectedVocalistIds, setSelectedVocalistIds] = useState<string[]>(() => {
+    if (existingLineup?.assigned_vocalists) {
+      return existingLineup.assigned_vocalists.map(v => v.id).filter(id => validMemberIds.has(id));
+    }
+    return validMemberIds.has(currentUser.id) ? [currentUser.id] : [];
+  });
+  const activeVocalistIds = selectedVocalistIds.filter(id => validMemberIds.has(id));
 
   // Expanded song rows
   const [expandedSongId, setExpandedSongId] = useState<string | null>(null);
@@ -123,16 +157,14 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         setTitle(existingLineup.title);
         setServiceDate(existingLineup.service_date);
         setServiceTime(existingLineup.service_time);
-        if (existingLineup.worship_leaders && existingLineup.worship_leaders.length > 0) {
-          setSelectedLeaderIds(existingLineup.worship_leaders.map(l => l.id).slice(0, 3));
-        } else if (existingLineup.worship_leader_id) {
-          setSelectedLeaderIds([existingLineup.worship_leader_id]);
-        }
+        setSelectedLeaderIds(resolveLeaderIds(existingLineup));
         setTheme(existingLineup.theme || '');
         setNotes(existingLineup.notes || '');
         setStatus(existingLineup.status);
         setLineupSongs(existingLineup.songs || []);
-        setSelectedVocalistIds(existingLineup.assigned_vocalists?.map(v => v.id) || []);
+        setSelectedVocalistIds(
+          (existingLineup.assigned_vocalists?.map(v => v.id) || []).filter(id => validMemberIds.has(id))
+        );
       }
     } else {
       if (loadedLineupIdRef.current !== 'new') {
@@ -147,7 +179,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     overrides?: Partial<ServiceLineup>
   ): ServiceLineup => {
     const assignedVocalists = members
-      .filter(m => selectedVocalistIds.includes(m.id))
+      .filter(m => activeVocalistIds.includes(m.id))
       .map(m => ({
         id: m.id,
         name: m.name,
@@ -156,8 +188,9 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         avatar: m.avatar
       }));
 
-    const worshipLeadersData = members
-      .filter(m => selectedLeaderIds.includes(m.id))
+    const worshipLeadersData = activeLeaderIds
+      .map(id => members.find(m => m.id === id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
       .slice(0, 3)
       .map(m => ({
         id: m.id,
@@ -171,8 +204,8 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       title: title.trim() || 'Sunday Worship Service',
       service_date: serviceDate,
       service_time: formatDisplayTime(serviceTime) || serviceTime,
-      worship_leader_id: selectedLeaderIds[0] || currentUser.id,
-      worship_leader_name: formatLeaderNames(selectedLeaderIds),
+      worship_leader_id: activeLeaderIds[0] || '',
+      worship_leader_name: formatLeaderNames(activeLeaderIds),
       worship_leaders: worshipLeadersData,
       assigned_vocalists: assignedVocalists,
       assigned_musicians: existingLineup?.assigned_musicians || [],
@@ -193,7 +226,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
 
   // Add existing song from library
   const handleAddSongFromLibrary = (song: Song) => {
-    const primaryLeaderId = selectedLeaderIds[0] || currentUser.id;
+    const primaryLeaderId = activeLeaderIds[0] || currentUser.id;
     const defaultVocalKey = song.vocal_keys?.[primaryLeaderId] || song.original_key;
     const primaryLeader = members.find(m => m.id === primaryLeaderId) || currentUser;
     const newItem: LineupSongItem = {
@@ -258,10 +291,10 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   // Toggle vocalist selection
   const toggleVocalist = (id: string) => {
     let nextVocalistIds: string[];
-    if (selectedVocalistIds.includes(id)) {
-      nextVocalistIds = selectedVocalistIds.filter(vId => vId !== id);
+    if (activeVocalistIds.includes(id)) {
+      nextVocalistIds = activeVocalistIds.filter(vId => vId !== id);
     } else {
-      nextVocalistIds = [...selectedVocalistIds, id];
+      nextVocalistIds = [...activeVocalistIds, id];
     }
     setSelectedVocalistIds(nextVocalistIds);
 
@@ -279,26 +312,23 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     saveLineup(saved, false);
   };
 
-  // Toggle worship leader selection (minimum 1, maximum 3)
+  // Toggle worship leader selection (maximum 3)
   const toggleLeader = (id: string) => {
     let nextLeaderIds: string[];
-    if (selectedLeaderIds.includes(id)) {
-      if (selectedLeaderIds.length <= 1) {
-        // Keep at least 1 leader
-        return;
-      }
-      nextLeaderIds = selectedLeaderIds.filter(lId => lId !== id);
+    if (activeLeaderIds.includes(id)) {
+      nextLeaderIds = activeLeaderIds.filter(lId => lId !== id);
     } else {
-      if (selectedLeaderIds.length >= 3) {
+      if (activeLeaderIds.length >= 3) {
         // Enforce maximum 3 worship leaders
         return;
       }
-      nextLeaderIds = [...selectedLeaderIds, id];
+      nextLeaderIds = [...activeLeaderIds, id];
     }
     setSelectedLeaderIds(nextLeaderIds);
 
-    const worshipLeadersData = members
-      .filter(m => nextLeaderIds.includes(m.id))
+    const worshipLeadersData = nextLeaderIds
+      .map(lId => members.find(m => m.id === lId))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
       .slice(0, 3)
       .map(m => ({
         id: m.id,
@@ -310,7 +340,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     const formattedName = formatLeaderNames(nextLeaderIds);
 
     const saved = getWorkingLineup(lineupSongs, {
-      worship_leader_id: nextLeaderIds[0] || currentUser.id,
+      worship_leader_id: nextLeaderIds[0] || '',
       worship_leader_name: formattedName,
       worship_leaders: worshipLeadersData
     });
@@ -332,6 +362,10 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
 
   // Save Draft or Publish
   const handleSave = (newStatus: 'draft' | 'published') => {
+    if (newStatus === 'published' && activeLeaderIds.length === 0) {
+      alert('Please select at least 1 Worship Leader before publishing.');
+      return;
+    }
     const savedLineup = getWorkingLineup(lineupSongs, { status: newStatus });
     saveLineup(savedLineup, newStatus === 'published');
     setStatus(newStatus);
@@ -441,17 +475,17 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#E5AF45]" />
               <label className="text-xs font-bold text-[#FFF5E6]">
-                Worship Leaders * <span className="text-[#E5AF45] font-semibold text-[11px]">({selectedLeaderIds.length}/3 selected)</span>
+                Worship Leaders * <span className="text-[#E5AF45] font-semibold text-[11px]">({activeLeaderIds.length}/3 selected)</span>
               </label>
             </div>
             <span className="text-[10px] text-[#B8ADA0] font-medium">
-              {selectedLeaderIds.length >= 3 ? 'Max 3 reached' : 'Select up to 3 leaders'}
+              {activeLeaderIds.length >= 3 ? 'Max 3 reached' : 'Select up to 3 leaders'}
             </span>
           </div>
           <div className="flex items-center gap-2.5 flex-wrap">
             {members.map((m) => {
-              const isSelected = selectedLeaderIds.includes(m.id);
-              const isMaxReached = selectedLeaderIds.length >= 3 && !isSelected;
+              const isSelected = activeLeaderIds.includes(m.id);
+              const isMaxReached = activeLeaderIds.length >= 3 && !isSelected;
               return (
                 <button
                   key={m.id}
@@ -519,7 +553,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           </div>
           <div className="flex items-center gap-2.5 flex-wrap">
             {members.filter(m => m.vocal_range !== 'Instrumentalist').map((v) => {
-              const isSelected = selectedVocalistIds.includes(v.id);
+              const isSelected = activeVocalistIds.includes(v.id);
               return (
                 <button
                   key={v.id}
@@ -705,7 +739,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                         </div>
                         <div className="flex items-center gap-1.5 text-[11px] flex-wrap mt-0.5">
                           <span className="text-[#E5AF45] font-bold">
-                            Lead: <span className="text-[#FFF5E6] font-bold">{item.assigned_vocalist_name || formatLeaderNames(selectedLeaderIds)}</span>
+                            Lead: <span className="text-[#FFF5E6] font-bold">{item.assigned_vocalist_name || formatLeaderNames(activeLeaderIds)}</span>
                           </span>
                           <span className="text-[#393027]">•</span>
                           <span className="text-[#B8ADA0] truncate">{item.artist}</span>

@@ -84,6 +84,7 @@ export function sanitizeRecordForSupabase(table: string, record: any): any {
       sanitized.event_time = formatDisplayTime(sanitized.event_time) || null;
     }
   } else if (table === 'service_lineups') {
+    if (!sanitized.worship_leader_id) sanitized.worship_leader_id = null;
     if (!sanitized.worship_leader_name) sanitized.worship_leader_name = 'Worship Leader';
     if (!sanitized.created_by) sanitized.created_by = 'Worship Leader';
     if (!sanitized.updated_by) sanitized.updated_by = sanitized.created_by;
