@@ -38,7 +38,7 @@ export const Header: React.FC = () => {
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 bg-[#100E0B]/95 backdrop-blur-xl px-4 md:px-8 py-3 border-b border-[#393027] shadow-[0_4px_20px_rgba(0,0,0,0.5)] no-print transition-all">
+    <header className="fixed top-0 left-0 right-0 md:left-64 z-30 bg-[#100E0B]/95 backdrop-blur-xl px-4 md:px-8 py-3 border-b border-[#393027] shadow-[0_4px_20px_rgba(0,0,0,0.5)] no-print transition-all">
       <div className="flex items-center justify-between gap-4 max-w-7xl mx-auto">
         {/* Mobile Logo Brand */}
         <div className="flex md:hidden items-center">

@@ -43,6 +43,8 @@ const MainLayout: React.FC = () => {
     }
   };
 
+  const isHome = activeModule === 'dashboard';
+
   return (
     <div className="min-h-screen bg-[#100E0B] text-[#FFF5E6] flex flex-col md:flex-row antialiased selection:bg-[#E5AF45]/30 selection:text-[#FFF5E6]">
       {/* Desktop Fixed Left Sidebar */}
@@ -52,9 +54,12 @@ const MainLayout: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
-        <Header />
+        {/* Fixed Header: only shown on Home screen to save vertical space on other features */}
+        {isHome && <Header />}
 
-        <main className="flex-1 px-3 sm:px-6 md:px-8 py-4 sm:py-5 md:py-6 pb-24 md:pb-6 overflow-x-hidden">
+        <main className={`flex-1 px-3 sm:px-6 md:px-8 pb-24 md:pb-6 overflow-x-hidden ${
+          isHome ? 'pt-[68px] sm:pt-[74px] md:pt-[78px] py-4' : 'pt-3 sm:pt-4 md:pt-5'
+        }`}>
           {renderModuleView()}
         </main>
 
