@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Home,
   Music2,
@@ -23,6 +23,38 @@ export const MobileBottomNav: React.FC = () => {
     unreadNotifCount
   } = useWorship();
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
+  const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    setIsVisible(true);
+    lastScrollY.current = typeof window !== 'undefined' ? window.scrollY : 0;
+  }, [activeModule]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      if (isMoreMenuOpen) {
+        setIsVisible(true);
+        return;
+      }
+
+      const currentScrollY = Math.max(0, window.scrollY);
+      const diff = currentScrollY - lastScrollY.current;
+
+      if (currentScrollY <= 20) {
+        setIsVisible(true);
+      } else if (diff > 6) {
+        setIsVisible(false);
+      } else if (diff < -6) {
+        setIsVisible(true);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [isMoreMenuOpen]);
 
   const navTabs: Array<{ id: AppModule; label: string; icon: React.FC<{ className?: string }>; badge?: number }> = [
     { id: 'dashboard', label: 'Home', icon: Home },
@@ -128,8 +160,15 @@ export const MobileBottomNav: React.FC = () => {
         </div>
       )}
 
-      {/* Fixed Bottom Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 bg-[#100E0B]/95 backdrop-blur-xl border-t border-[#393027] md:hidden px-3 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.6)] no-print">
+      {/* Floating Fixed Bottom Bar (auto-hides on scroll down) */}
+      <nav
+        style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        className={`fixed left-4 right-4 max-w-md mx-auto z-30 bg-[#181510]/90 backdrop-blur-xl border border-[#E5AF45]/25 rounded-full md:hidden px-3 py-2 flex items-center justify-around shadow-[0_12px_36px_rgba(0,0,0,0.8)] no-print transition-all duration-300 ease-out ${
+          isVisible || isMoreMenuOpen
+            ? 'translate-y-0 opacity-100 pointer-events-auto'
+            : 'translate-y-24 opacity-0 pointer-events-none'
+        }`}
+      >
         {navTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeModule === tab.id;
