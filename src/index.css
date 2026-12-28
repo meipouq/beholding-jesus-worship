@@ -72,3 +72,6 @@ html, body {
     display: block !important;
   }
 }
+
+/* Utility display classes must respect conditional controls. */
+[hidden] { display: none !important; }

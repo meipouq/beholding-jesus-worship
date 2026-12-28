@@ -4,6 +4,7 @@
 -- and user notification preferences with strict Row Level Security.
 -- =========================================================================
 
+do $$ begin if to_regnamespace('worship_private') is not null then raise exception 'Already upgraded'; end if; end $$;
 -- Enable uuid extension if not present
 create extension if not exists "uuid-ossp";
 
@@ -30,7 +31,7 @@ drop policy if exists "push_subs_select_own" on public.push_subscriptions;
 drop policy if exists "push_subs_insert_own" on public.push_subscriptions;
 drop policy if exists "push_subs_update_own" on public.push_subscriptions;
 drop policy if exists "push_subs_delete_own" on public.push_subscriptions;
-create policy "Allow all on push_subscriptions" on public.push_subscriptions for all using (true) with check (true);
+-- Device ownership policies are installed by supabase/admin.sql.
 
 
 -- 2. NOTIFICATIONS_SENT (ATOMIC DEDUPLICATION TABLE)
@@ -80,7 +81,7 @@ alter table public.push_preferences enable row level security;
 -- Members can view and manage their own preferences
 drop policy if exists "push_prefs_select_own" on public.push_preferences;
 drop policy if exists "push_prefs_upsert_own" on public.push_preferences;
-create policy "Allow all on push_preferences" on public.push_preferences for all using (true) with check (true);
+-- Device ownership policies are installed by supabase/admin.sql.
 
 
 -- 5. ATOMIC RATE LIMIT & DEDUPLICATION STORED PROCEDURE

@@ -4,7 +4,7 @@
 
 import { getSupabase } from './supabase';
 
-export const PUBLIC_VAPID_KEY =
+export const PUBLIC_VAPID_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY ||
   'BCykR7uJot_OyVgiG_UVZlgqyRvVvFXhtrgXkAv7mKxpbK61PaNh1jw9nZTUoDEJLu1dSWZ3xHlaU64KOeCgxGE';
 
 export interface PushCategoryPreferences {
@@ -323,9 +323,12 @@ export async function dispatchPushBroadcast(
   payload: BroadcastPushPayload
 ): Promise<{ success: boolean; sentCount?: number; error?: string }> {
   try {
+    const token=(await getSupabase()?.auth.getSession())?.data.session?.access_token;
+    if(!token)return {success:false,error:'Sign in to send a notification.'};
     const res = await fetch('/api/send-push', {
       method: 'POST',
       headers: {
+        Authorization: 'Bearer '+token,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),

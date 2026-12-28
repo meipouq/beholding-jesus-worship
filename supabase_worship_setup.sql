@@ -1,6 +1,8 @@
 -- =========================================================================
 -- BEHOLDING JESUS — WORSHIP TEAM MANAGEMENT PLATFORM
 -- COMPLETE SUPABASE DATABASE SETUP & SCHEMA
+-- Fresh database only. Apply supabase/admin.sql before exposing the project.
+do $$ begin if to_regnamespace('worship_private') is not null then raise exception 'Already upgraded'; end if; end $$;
 -- Run this in your Supabase SQL Editor:
 -- https://supabase.com/dashboard/project/_/sql/new
 -- =========================================================================
@@ -207,7 +209,6 @@ alter table public.church_members_auth enable row level security;
 
 -- Open Collaborative Team Access Policies (Idempotent: drops if already exists)
 drop policy if exists "Allow all on church_members_auth" on public.church_members_auth;
-create policy "Allow all on church_members_auth" on public.church_members_auth for all using (true) with check (true);
 drop policy if exists "Allow all on team_members" on public.team_members;
 create policy "Allow all on team_members" on public.team_members for all using (true) with check (true);
 
@@ -246,7 +247,7 @@ do $$
 declare
   tbl text;
 begin
-  for tbl in select unnest(array['team_members', 'church_members_auth', 'songs', 'service_lineups', 'rehearsals', 'tasks', 'announcements', 'messages'])
+  for tbl in select unnest(array['team_members', 'songs', 'service_lineups', 'rehearsals', 'tasks', 'announcements', 'messages'])
   loop
     if not exists (
       select 1 from pg_publication_tables 
@@ -257,12 +258,4 @@ begin
   end loop;
 end $$;
 
--- Grant table and sequence permissions to anon and authenticated roles
-grant usage on schema public to anon, authenticated;
-grant all on all tables in schema public to anon, authenticated;
-grant all on all sequences in schema public to anon, authenticated;
-grant all on all routines in schema public to anon, authenticated;
-
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on sequences to anon, authenticated;
-alter default privileges in schema public grant all on routines to anon, authenticated;
+revoke all on public.church_members_auth from public,anon,authenticated;

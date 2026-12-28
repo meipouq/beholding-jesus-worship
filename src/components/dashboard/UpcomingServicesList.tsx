@@ -8,7 +8,7 @@ interface UpcomingServicesListProps {
   lineups: ServiceLineup[];
   songs: Song[];
   onSelectLineup: (lineupId: string) => void;
-  onCreateLineup: () => void;
+  onCreateLineup?: () => void;
 }
 
 function formatReadableDate(dateStr?: string, timeStr?: string): string {
@@ -56,7 +56,7 @@ export const UpcomingServicesList: React.FC<UpcomingServicesListProps> = ({
         </div>
 
         <button
-          onClick={onCreateLineup}
+          hidden={!onCreateLineup} onClick={onCreateLineup}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#181510] hover:bg-[#29231C] text-[#E5AF45] hover:text-[#FFC85C] border border-[#393027] text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
           title="Create New Service Lineup"
         >

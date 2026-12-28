@@ -14,11 +14,12 @@ import {
 } from '../types';
 import { StorageService } from '../services/storage';
 import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, deleteTeamMemberPermanently, getSupabase } from '../services/supabase';
-import { AuthService } from '../services/auth';
+import { AuthService, account, AccessInfo, SessionExpired } from '../services/auth';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
 import { dispatchPushBroadcast } from '../services/pushNotifications';
 
 export type AppModule = 
+  | 'admin'
   | 'dashboard'
   | 'songs'
   | 'vocalists'
@@ -30,6 +31,9 @@ export type AppModule =
 
 interface WorshipContextType {
   isOnline: boolean;
+  canManage: boolean;
+  accessInfo: AccessInfo | null;
+  refreshAccess: () => void;
   // Navigation & View State
   activeModule: AppModule;
   setActiveModule: (module: AppModule) => void;
@@ -152,6 +156,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [shouldOpenLineupBuilder, setShouldOpenLineupBuilder] = useState(false);
 
   const openCreateLineup = () => {
+    if (!canManage) return;
     setActiveLineupId(null);
     setShouldOpenLineupBuilder(true);
     setActiveModule('lineups');
@@ -167,7 +172,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activities, setActivities] = useState<TeamActivity[]>(StorageService.getActivities());
   const [resources, setResources] = useState<WorshipResource[]>(StorageService.getResources());
 
-  const unreadNotifCount = notifications.filter(n => !n.is_read).length;
 
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   useEffect(() => {
@@ -181,9 +185,35 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
+  // Administrative rights are never restored from a cached profile.
+  const [accessInfo, setAccessInfo] = useState<AccessInfo | null>(null);
+  const [revision, refreshAccess] = React.useReducer((x:number) => x+1, 0);
+  const unreadNotifCount = notifications.filter(n => !n.is_read).length + (accessInfo?.pending || 0);
+  const canManage = isOnline && (accessInfo?.access === 'owner' || accessInfo?.access === 'admin');
+  useEffect(() => {
+    if (!isOnline || !isAuthenticated) { setAccessInfo(null); return; }
+    let live = true;
+    const verify = async () => {
+      try {
+        const next = await account<AccessInfo>('me');
+        if (!live) return;
+        if (next.profile.id !== currentUser.id) { logoutUser(); return; }
+        setAccessInfo(next);
+      } catch (e) {
+        if (!live) return;
+        setAccessInfo(null);
+        if (e instanceof SessionExpired) logoutUser();
+      }
+    };
+    void verify();
+    const timer = setInterval(() => { if (!document.hidden) void verify(); }, 30000);
+    window.addEventListener('focus',verify);
+    return () => { live=false; clearInterval(timer); window.removeEventListener('focus',verify); };
+  }, [isOnline,isAuthenticated,currentUser.id,revision]);
+
   // Multi-device real-time sync with Supabase
   useEffect(() => {
-    if (!isOnline) return;
+    if (!isOnline || !isAuthenticated || !accessInfo) return;
     let lastPullTime = 0;
 
     // 1. Initial & On-Demand Pull
@@ -257,6 +287,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // 5. Automatic Service Expiration & Upcoming Rotation Watcher
     const checkServiceExpiration = () => {
+      if (!canManage) return;
       const now = new Date();
       let hasChanges = false;
       const currentLineups = StorageService.getLineups();
@@ -295,7 +326,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         client.removeChannel(channel);
       }
     };
-  }, [isOnline]);
+  }, [isOnline,isAuthenticated,accessInfo?.access,revision]);
 
   const playVideo = (title: string, url: string) => {
     setActiveVideo({ title, url });
@@ -314,6 +345,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const handleSetCurrentUser = (member: TeamMember) => {
+    if (member.id !== currentUser.id) return;
     setCurrentUser(member);
     StorageService.setCurrentUser(member);
     AuthService.saveSession(member);
@@ -326,16 +358,9 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setCurrentUser(loggedUser);
       setIsAuthenticated(true);
       StorageService.setCurrentUser(loggedUser);
-      logActivity('logged in as author', `@${loggedUser.username}`);
+      logActivity('signed in', `@${loggedUser.username}`);
       confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
-      pullAllFromSupabase().then(() => {
-        setMembers(StorageService.getMembers());
-        setSongs(StorageService.getSongs());
-        setLineups(StorageService.getLineups());
-        setRehearsals(StorageService.getRehearsals());
-        setTasks(StorageService.getTasks());
-        setAnnouncements(StorageService.getAnnouncements());
-      }).catch(console.warn);
+
     }
     return res;
   };
@@ -357,24 +382,18 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setMembers(StorageService.saveMember(createdMember));
       logActivity('registered new worship member', `@${createdMember.username}`);
       confetti({ particleCount: 80, spread: 80, origin: { y: 0.5 } });
-      pullAllFromSupabase().then(() => {
-        const pulledMembers = StorageService.getMembers();
-        if (!pulledMembers.some(m => m.id === createdMember.id)) {
-          StorageService.saveMember(createdMember);
-          syncRecordToSupabase('team_members', createdMember);
-        }
-        setMembers(StorageService.getMembers());
-        setSongs(StorageService.getSongs());
-        setLineups(StorageService.getLineups());
-        setRehearsals(StorageService.getRehearsals());
-        setTasks(StorageService.getTasks());
-        setAnnouncements(StorageService.getAnnouncements());
-      }).catch(console.warn);
+
     }
     return res;
   };
 
   const logoutUser = () => {
+    setAccessInfo(null);
+    setActiveModule('dashboard');
+    setSearchQuery('');
+    setShouldOpenLineupBuilder(false);
+    setActiveSongChords(null);
+    setActiveVideo(null);
     AuthService.clearSession();
     setIsAuthenticated(false);
     setIsAuthModalOpen(false);
@@ -395,6 +414,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Songs & Categories
   const saveSong = (song: Song) => {
+    if (!canManage) return;
     const isNew = !songs.some(s => s.id === song.id);
     const updatedSong: Song = {
       ...song,
@@ -425,6 +445,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteSong = (id: string) => {
+    if (!canManage) return;
     const song = songs.find(s => s.id === id);
     const updated = StorageService.deleteSong(id);
     setSongs(updated);
@@ -435,12 +456,14 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const saveCategory = (cat: SongCategory) => {
+    if (!canManage) return;
     const updated = StorageService.saveCategory(cat);
     setCategories(updated);
     syncRecordToSupabase('song_categories', cat);
   };
 
   const deleteCategory = (id: string) => {
+    if (!canManage) return;
     const updated = StorageService.deleteCategory(id);
     setCategories(updated);
     deleteRecordFromSupabase('song_categories', id);
@@ -457,24 +480,24 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Team Members
-  const saveMember = (member: TeamMember) => {
+  const saveMember = async (member: TeamMember) => {
+    if (!canManage) return;
+    const result=await syncRecordToSupabase('team_members', member);
+    if (!result.success){window.alert('Could not save. Check your connection and permission to edit this profile.');return}
     const updated = StorageService.saveMember(member);
     setMembers(updated);
     logActivity('updated team member profile', member.name);
-    syncRecordToSupabase('team_members', member);
   };
 
-  const deleteMember = (id: string) => {
-    const member = members.find(m => m.id === id);
-    const updated = StorageService.deleteMember(id);
-    setMembers(updated);
-    if (member) {
-      logActivity('permanently removed team member', member.name);
-    }
-    deleteTeamMemberPermanently(id, member?.email).catch(console.warn);
+  const deleteMember = async (id: string) => {
+    if (!canManage || accessInfo?.access !== 'owner') return;
+    const result = await deleteTeamMemberPermanently(id);
+    if (result.success) setMembers(StorageService.deleteMember(id));
+    else window.alert('Linked accounts must be managed in the Admin Panel.');
   };
 
   const updateVocalKey = (songId: string, vocalistId: string, key: string) => {
+    if (!canManage) return;
     const song = songs.find(s => s.id === songId);
     if (!song) return;
     const vocalKeys = { ...song.vocal_keys, [vocalistId]: key };
@@ -484,6 +507,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Service Lineups
   const saveLineup = (lineup: ServiceLineup, notify = false) => {
+    if (!canManage) return;
     const isNew = !lineups.some(l => l.id === lineup.id);
     const updatedLineup: ServiceLineup = {
       ...lineup,
@@ -546,6 +570,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteLineup = (id: string) => {
+    if (!canManage) return;
     const updated = StorageService.deleteLineup(id);
     setLineups(updated);
     deleteRecordFromSupabase('service_lineups', id);
@@ -556,6 +581,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const duplicateLineup = (id: string): ServiceLineup => {
     const currentList = StorageService.getLineups();
+    if (!canManage) throw Error("Administrator access required");
     const original = currentList.find(l => l.id === id);
     if (!original) throw new Error('Lineup not found');
     const newLineup: ServiceLineup = {
@@ -582,6 +608,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const cancelLineup = (id: string) => {
+    if (!canManage) return;
     const currentList = StorageService.getLineups();
     const target = currentList.find(l => l.id === id);
     if (!target) return;
@@ -603,6 +630,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const publishLineup = (id: string) => {
+    if (!canManage) return;
     const currentList = StorageService.getLineups();
     const target = currentList.find(l => l.id === id);
     if (!target) return;
@@ -632,6 +660,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const completeLineup = (id: string) => {
+    if (!canManage) return;
     const currentList = StorageService.getLineups();
     const target = currentList.find(l => l.id === id);
     if (!target) return;
@@ -654,6 +683,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Rehearsals & RSVP
   const saveRehearsal = (rehearsal: Rehearsal) => {
+    if (!canManage) return;
     const isNew = !rehearsals.some(r => r.id === rehearsal.id);
     const updatedRehearsal: Rehearsal = {
       ...rehearsal,
@@ -686,6 +716,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteRehearsal = (id: string) => {
+    if (!canManage) return;
     const updated = StorageService.deleteRehearsal(id);
     setRehearsals(updated);
     deleteRecordFromSupabase('rehearsals', id);
@@ -711,6 +742,10 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
       }
     }
+    if (!canManage) {
+      void getSupabase()?.rpc('my_rsvp',{event_id:rehearsalId,answer:status}).then(({error})=>{if(!error)refreshAccess()});
+      return;
+    }
     const updatedRehearsal = {
       ...rehearsal,
       participants: updatedParticipants
@@ -720,6 +755,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Tasks
   const saveTask = (task: Task) => {
+    if (!canManage) return;
     const isNew = !tasks.some(t => t.id === task.id);
     const updatedTask: Task = {
       ...task,
@@ -749,6 +785,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteTask = (id: string) => {
+    if (!canManage) return;
     const updated = StorageService.deleteTask(id);
     setTasks(updated);
     deleteRecordFromSupabase('tasks', id);
@@ -775,6 +812,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Announcements
   const saveAnnouncement = (ann: Announcement) => {
+    if (!canManage) return;
     const isNew = !announcements.some(a => a.id === ann.id);
     const updatedAnn: Announcement = {
       ...ann,
@@ -811,12 +849,14 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteAnnouncement = (id: string) => {
+    if (!canManage) return;
     const updated = StorageService.deleteAnnouncement(id);
     setAnnouncements(updated);
     deleteRecordFromSupabase('announcements', id);
   };
 
   const publishAnnouncement = (id: string) => {
+    if (!canManage) return;
     const target = announcements.find(a => a.id === id);
     if (!target) return;
     const updatedAnn: Announcement = {
@@ -838,6 +878,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const unpublishAnnouncement = (id: string) => {
+    if (!canManage) return;
     const target = announcements.find(a => a.id === id);
     if (!target) return;
     const updatedAnn: Announcement = {
@@ -864,6 +905,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Resources
   const saveResource = (res: WorshipResource) => {
+    if (!canManage) return;
     const updatedResource = {
       ...res,
       uploaded_by: res.uploaded_by || currentUser.name
@@ -873,23 +915,11 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteResource = (id: string) => {
+    if (!canManage) return;
     const updated = StorageService.deleteResource(id);
     setResources(updated);
   };
 
-  if (typeof window !== 'undefined') {
-    (window as any).__worshipContext = {
-      lineups,
-      saveLineup,
-      cancelLineup,
-      publishLineup,
-      completeLineup,
-      saveAnnouncement,
-      publishAnnouncement,
-      unpublishAnnouncement,
-      deleteAnnouncement
-    };
-  }
 
   return (
     <WorshipContext.Provider
@@ -901,7 +931,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         currentUser,
         setCurrentUser: handleSetCurrentUser,
         isAuthenticated,
-        isOnline,
+        isOnline, canManage, accessInfo, refreshAccess,
         isAuthModalOpen,
         setIsAuthModalOpen,
         isUserModalOpen: isAuthModalOpen,

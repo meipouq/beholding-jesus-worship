@@ -31,6 +31,7 @@ export const RehearsalsView: React.FC = () => {
     setActiveLineupId,
     setActiveModule
   } = useWorship();
+  const { canManage } = useWorship();
 
   const [viewMode, setViewMode] = useState<'agenda' | 'month'>('agenda');
   const [editingRehearsal, setEditingRehearsal] = useState<Rehearsal | null>(null);
@@ -93,7 +94,7 @@ export const RehearsalsView: React.FC = () => {
           </div>
 
           <button
-            onClick={() => setIsAdding(true)}
+            hidden={!canManage} onClick={() => setIsAdding(true)}
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all shrink-0 cursor-pointer active:scale-95"
           >
             <Plus className="w-4 h-4" />
@@ -114,7 +115,7 @@ export const RehearsalsView: React.FC = () => {
               Schedule your worship team practices, weekend sound checks, Sunday services, or fellowship meetings with attendance RSVP tracking.
             </p>
             <button
-              onClick={() => setIsAdding(true)}
+              hidden={!canManage} onClick={() => setIsAdding(true)}
               className="mt-5 flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold shadow-sm transition-all"
             >
               <Plus className="w-4 h-4" />
@@ -264,14 +265,14 @@ export const RehearsalsView: React.FC = () => {
                     )}
 
                     <button
-                      onClick={() => setEditingRehearsal(reh)}
+                      hidden={!canManage} onClick={() => setEditingRehearsal(reh)}
                       className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C]"
                       title="Edit Event"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => {
+                      hidden={!canManage} onClick={() => {
                         if (window.confirm(`Delete event "${reh.title}"?`)) {
                           deleteRehearsal(reh.id);
                         }
@@ -341,7 +342,7 @@ export const RehearsalsView: React.FC = () => {
                   {dayEvents.map(ev => (
                     <div
                       key={ev.id}
-                      onClick={() => setEditingRehearsal(ev)}
+                      onClick={() => canManage ? setEditingRehearsal(ev) : setViewMode("agenda")}
                       className="p-1 rounded-lg bg-[#100E0B] border border-[#E5AF45]/50 text-[#E5AF45] text-[10px] font-bold truncate mt-1 cursor-pointer shadow-sm"
                       title={`${ev.title} (${formatDisplayTime(ev.start_time) || ev.start_time})`}
                     >

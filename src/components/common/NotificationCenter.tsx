@@ -21,7 +21,7 @@ export const NotificationCenter: React.FC<{
 }> = ({ onClose, onOpenSettings }) => {
   const [isPushSubscribed, setIsPushSubscribed] = useState(true);
   const {
-    notifications,
+    notifications, accessInfo, canManage,
     markNotifRead,
     markAllNotifsRead,
     setActiveModule
@@ -130,7 +130,9 @@ export const NotificationCenter: React.FC<{
       )}
 
       <div className="max-h-80 overflow-y-auto mt-2 space-y-1.5 divide-y divide-[#393027]/40">
-        {notifications.length === 0 ? (
+        {canManage && !!accessInfo?.pending && <button className="w-full text-left text-sm p-3 text-[#ffd384]" onClick={()=>{setActiveModule('admin');onClose()}}>Admin Panel · Review password requests ({accessInfo.pending})</button>}
+        {canManage && accessInfo?.alert && <button className="w-full text-left p-3 text-xs text-[#e2cfad]" onClick={()=>{setActiveModule('admin');onClose()}}>Latest account change · @{accessInfo.alert.actor} · {accessInfo.alert.action} · @{accessInfo.alert.target}</button>}
+        {notifications.length === 0 && !accessInfo?.pending && !accessInfo?.alert ? (
           <div className="py-8 text-center text-xs text-[#B8ADA0]">
             No notifications at the moment.
           </div>

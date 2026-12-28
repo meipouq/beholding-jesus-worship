@@ -1,3 +1,5 @@
+import { ShieldCheck } from 'lucide-react';
+import { labels } from '../../services/auth';
 import React from 'react';
 import {
   LayoutDashboard,
@@ -16,7 +18,7 @@ import { Logo } from './Logo';
 
 export const Sidebar: React.FC = () => {
   const {
-    activeModule,
+    activeModule, canManage,accessInfo,
     setActiveModule,
     currentUser,
     isAuthenticated,
@@ -33,6 +35,7 @@ export const Sidebar: React.FC = () => {
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'resources', label: 'Files & Resources', icon: FolderOpen },
   ];
+  if(canManage) navItems.push({id:'admin',label:'Admin Panel',icon:ShieldCheck,badge:accessInfo?.pending || undefined});
 
   const initials = currentUser?.name
     ? currentUser.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
@@ -121,7 +124,7 @@ export const Sidebar: React.FC = () => {
                 </span>
               </div>
               <p className="text-[10px] text-[#E5AF45] font-semibold truncate">
-                {currentUser.username ? `@${currentUser.username}` : currentUser.role_title}
+                {accessInfo ? labels[accessInfo.access] : currentUser.role_title}
               </p>
             </div>
           </div>

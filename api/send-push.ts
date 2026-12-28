@@ -35,9 +35,7 @@ function getSupabaseKey(): string {
 const VAPID_PUBLIC_KEY =
   process.env.VAPID_PUBLIC_KEY ||
   'BCykR7uJot_OyVgiG_UVZlgqyRvVvFXhtrgXkAv7mKxpbK61PaNh1jw9nZTUoDEJLu1dSWZ3xHlaU64KOeCgxGE';
-const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY ||
-  'mSo6XQx4kB_bjlNmxnaeQviJpbvATDFcCwIRCSFtQbA';
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY;
 const VAPID_SUBJECT =
   process.env.VAPID_SUBJECT || 'mailto:worship@beholdingjesus.org';
 
@@ -58,6 +56,13 @@ export default async function handler(req: any, res: any) {
     const supabase = createClient(getSupabaseUrl(), getSupabaseKey(), {
       auth: { persistSession: false },
     });
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    if (!token) return res.status(401).json({error:'Sign in required.'});
+    const caller = createClient(getSupabaseUrl(), process.env.VITE_SUPABASE_ANON_KEY!, {
+      global:{headers:{Authorization:'Bearer '+token}}, auth:{persistSession:false}
+    });
+    const {data:access}=await caller.rpc('worship_access');
+    if (!['admin','owner'].includes(access)) return res.status(403).json({error:'Administrator access required.'});
     let bodyData = req.body;
     if (typeof bodyData === 'string') {
       try {
@@ -74,6 +79,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // Configure web-push with VAPID keys
+    if (!VAPID_PRIVATE_KEY) return res.status(503).json({error:'Push delivery is not configured.'});
     webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
     // 1. Fetch all registered device subscriptions

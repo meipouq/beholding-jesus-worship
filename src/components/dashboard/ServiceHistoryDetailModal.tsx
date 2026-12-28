@@ -1,3 +1,4 @@
+import { useWorship } from '../../context/WorshipContext';
 import React from 'react';
 import {
   X,
@@ -32,6 +33,7 @@ export const ServiceHistoryDetailModal: React.FC<ServiceHistoryDetailModalProps>
   onDuplicate,
   onShare
 }) => {
+  const { canManage } = useWorship();
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in"
@@ -199,7 +201,7 @@ export const ServiceHistoryDetailModal: React.FC<ServiceHistoryDetailModalProps>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onDuplicate(lineup.id)}
+              hidden={!canManage} onClick={() => onDuplicate(lineup.id)}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold transition-all shadow-soft cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5 text-[#100E0B]" />

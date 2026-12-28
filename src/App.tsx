@@ -1,3 +1,4 @@
+import { AdminPanel } from './components/admin/AdminPanel';
 import React from 'react';
 import { WorshipProvider, useWorship } from './context/WorshipContext';
 import { Sidebar } from './components/common/Sidebar';
@@ -18,10 +19,12 @@ import { AnnouncementsView } from './components/announcements/AnnouncementsView'
 import { ResourcesView } from './components/resources/ResourcesView';
 
 const MainLayout: React.FC = () => {
-  const { activeModule, isOnline } = useWorship();
+  const { activeModule, isOnline, canManage,accessInfo } = useWorship();
 
   const renderModuleView = () => {
     switch (activeModule) {
+      case 'admin':
+        return canManage ? <AdminPanel/> : <DashboardView/>;
       case 'dashboard':
         return <DashboardView />;
       case 'songs':
@@ -62,9 +65,10 @@ const MainLayout: React.FC = () => {
         }`}>
           {!isOnline && (
             <div role="status" className="mb-3 rounded-lg bg-[#342913] px-3 py-2 text-center text-sm text-[#FFDC92]">
-              Offline · Showing saved data. Reconnect before making changes.
+              Offline · Viewing saved data. Connect to make changes.
             </div>
           )}
+          {accessInfo?.notice && isHome && <div className="text-sm mb-3 text-[#efbc61]">Account update · {accessInfo.notice==='promote'?'You now have Admin access.':accessInfo.notice==='restore'?'Your account has been restored.':'Your account is now a Member.'}</div>}
           {renderModuleView()}
         </main>
 
