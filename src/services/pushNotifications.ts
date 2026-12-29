@@ -321,9 +321,10 @@ export interface BroadcastPushPayload {
 // Dispatches a Web Push alert to all registered and eligible devices via Vercel serverless function
 export async function dispatchPushBroadcast(
   payload: BroadcastPushPayload
-): Promise<{ success: boolean; sentCount?: number; error?: string }> {
+): Promise<{ success: boolean; sentCount?: number; failedCount?:number; error?: string }> {
   try {
     const res = await fetch('/api/send-push', {
+      signal: AbortSignal.timeout(15000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -337,7 +338,7 @@ export async function dispatchPushBroadcast(
     }
 
     const data = await res.json();
-    return { success: true, sentCount: data.sentCount };
+    return { success: true, sentCount: data.sentCount, failedCount:data.failedCount };
   } catch (err: any) {
     console.warn('dispatchPushBroadcast warning:', err);
     return { success: false, error: err?.message || 'Network error' };

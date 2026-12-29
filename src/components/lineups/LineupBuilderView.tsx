@@ -35,6 +35,8 @@ import { formatDisplayTime } from '../../utils/timeFormat';
 import { LineupPrintModal } from './LineupPrintModal';
 import { LineupShareModal } from './LineupShareModal';
 import { SongEditModal } from '../songs/SongEditModal';
+import { canSingInLineup } from '../../utils/teamRoles';
+import { cleanLineupNotes } from '../../utils/lineupPublishing';
 import { TimePicker } from '../common/TimePicker';
 import {
   BgjcAiLineupSuggestion,
@@ -81,7 +83,8 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   });
   const [serviceTime, setServiceTime] = useState(existingLineup?.service_time || '9:00 AM');
   // Valid member ID set to prevent invisible/ghost IDs (e.g. auth user IDs not in team_members) from inflating counters
-  const validMemberIds = new Set(members.map(m => m.id));
+  const singers = members.filter(canSingInLineup);
+  const validMemberIds = new Set(singers.map(m => m.id));
 
   // Resolve initial leader IDs strictly against existing team_members
   const resolveLeaderIds = (targetLineup?: ServiceLineup): string[] => {
@@ -93,7 +96,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         if (valid.length > 0) return Array.from(new Set(valid)).slice(0, 3);
       }
       // Cloud records retain the primary ID and a formatted list of names.
-      const primary = members.find(m => m.id === targetLineup.worship_leader_id);
+      const primary = singers.find(m => m.id === targetLineup.worship_leader_id);
       if (targetLineup.worship_leader_name) {
         const nameTokens = targetLineup.worship_leader_name
           .split(/, | & /)
@@ -102,7 +105,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         if (primary && nameTokens[0] !== primary.name.trim().toLowerCase()) return [primary.id];
         const matched = primary ? [primary.id] : [];
         for (const token of nameTokens.slice(primary ? 1 : 0)) {
-          const matches = members.filter(m => m.name.trim().toLowerCase() === token);
+          const matches = singers.filter(m => m.name.trim().toLowerCase() === token);
           if (matches.length === 1) matched.push(matches[0].id);
         }
         return Array.from(new Set(matched)).slice(0, 3);
@@ -112,7 +115,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
 
     // New lineup: pre-select currentUser only if they exist in team_members (by ID or exact name)
     if (validMemberIds.has(currentUser.id)) return [currentUser.id];
-    const byName = members.find(m => m.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase());
+    const byName = singers.find(m => m.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase());
     return byName ? [byName.id] : [];
   };
 
@@ -132,14 +135,14 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   const activeLeaderIds = Array.from(new Set(selectedLeaderIds.filter(id => validMemberIds.has(id)))).slice(0, 3);
   const worshipLeaderId = activeLeaderIds[0];
   const [theme, setTheme] = useState(existingLineup?.theme || '');
-  const [notes, setNotes] = useState(existingLineup?.notes || '');
+  const [notes, setNotes] = useState(cleanLineupNotes(existingLineup?.notes));
   const [status, setStatus] = useState<ServiceLineup['status']>(existingLineup?.status || 'draft');
   const [lineupSongs, setLineupSongs] = useState<LineupSongItem[]>(existingLineup?.songs || []);
   const [selectedVocalistIds, setSelectedVocalistIds] = useState<string[]>(() => {
     if (existingLineup?.assigned_vocalists) {
       return existingLineup.assigned_vocalists.map(v => v.id).filter(id => validMemberIds.has(id));
     }
-    return members.some(m => m.id === currentUser.id && m.vocal_range !== 'Instrumentalist') ? [currentUser.id] : [];
+    return validMemberIds.has(currentUser.id) ? [currentUser.id] : [];
   });
   const activeVocalistIds = selectedVocalistIds.filter(id => validMemberIds.has(id));
 
@@ -167,7 +170,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   const [aiSuggestion, setAiSuggestion] = useState<BgjcAiLineupSuggestion | null>(null);
   const [aiAppliedBanner, setAiAppliedBanner] = useState<string | null>(null);
 
-  const leader = members.find(m => m.id === worshipLeaderId) || currentUser;
+  const leader = singers.find(m => m.id === worshipLeaderId);
 
   // Initialize state once when lineupId is loaded or changes, NEVER re-initialize on background polling updates!
   useEffect(() => {
@@ -181,7 +184,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         setSelectedLeaderIds(resolveLeaderIds(existingLineup));
         setCrew(existingLineup.assigned_musicians || []);
         setTheme(existingLineup.theme || '');
-        setNotes(existingLineup.notes || '');
+        setNotes(cleanLineupNotes(existingLineup.notes));
         setStatus(existingLineup.status);
         setLineupSongs(existingLineup.songs || []);
         setSelectedVocalistIds(
@@ -233,14 +236,23 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       assigned_musicians: crew,
       status,
       theme: theme.trim() || undefined,
-      notes: notes.trim() || undefined,
+      notes: notes.trim(),
       songs: currentSongs,
       history: existingLineup?.history || [],
       created_by: existingLineup ? existingLineup.created_by : currentUser.name,
       updated_by: currentUser.name,
       created_at: existingLineup ? existingLineup.created_at : new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      ...overrides
+      // Unrelated edits should not erase older assignments when a member changes roles.
+      ...(existingLineup && !overrides?.status
+        ? {
+            worship_leader_id: existingLineup.worship_leader_id,
+            worship_leader_name: existingLineup.worship_leader_name,
+            worship_leaders: existingLineup.worship_leaders ?? worshipLeadersData,
+            assigned_vocalists: existingLineup.assigned_vocalists ?? assignedVocalists,
+          }
+        : {}),
+      ...overrides,
     };
   };
 
@@ -248,9 +260,9 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
 
   // Add existing song from library
   const handleAddSongFromLibrary = (song: Song) => {
-    const primaryLeaderId = activeLeaderIds[0] || currentUser.id;
+    const primaryLeaderId = activeLeaderIds[0];
     const defaultVocalKey = song.vocal_keys?.[primaryLeaderId] || song.original_key;
-    const primaryLeader = members.find(m => m.id === primaryLeaderId) || currentUser;
+    const primaryLeader = leader;
     const newItem: LineupSongItem = {
       id: `ls-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       song_id: song.id,
@@ -260,7 +272,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       original_key: song.original_key,
       selected_key: defaultVocalKey,
       assigned_vocalist_id: primaryLeaderId,
-      assigned_vocalist_name: primaryLeader.name,
+      assigned_vocalist_name: primaryLeader?.name,
       youtube_url: song.youtube_url,
       order: lineupSongs.length + 1
     };
@@ -381,7 +393,9 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   };
 
   // Save Draft or Publish
-  const handleSave = (newStatus: 'draft' | 'published') => {
+  const [saving, setSaving] = useState(false);
+  const handleSave = async (newStatus: 'draft' | 'published') => {
+    if (saving) return;
     if (!serviceDate) {
       alert('Choose a service date first.');
       return;
@@ -391,9 +405,20 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       return;
     }
     const savedLineup = getWorkingLineup(lineupSongs, { status: newStatus });
-    saveLineup(savedLineup, newStatus === 'published');
-    setStatus(newStatus);
-    alert(newStatus === 'published' ? 'Lineup published to the team successfully!' : 'Lineup draft saved successfully!');
+    setSaving(true);
+    try {
+      const ok = await saveLineup(savedLineup, newStatus === 'published');
+      if (newStatus === 'draft' || ok) setStatus(newStatus);
+      if (!ok)
+        alert(
+          newStatus === 'draft'
+            ? 'Saved on this device only. Cloud sync failed.'
+            : 'Could not publish. Check your connection and try again.'
+        );
+      else if (newStatus === 'draft') alert('Lineup draft saved.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // BGJC AI: Generate & Apply Lineup
@@ -411,7 +436,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       const plan = await generateAiLineupSuggestion({
         prompt: query,
         songs,
-        members,
+        members: singers,
         lineups,
         currentLeaderIds: activeLeaderIds,
         currentUser
@@ -483,7 +508,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         getWorkingLineup(newItems, {
           title: nextTitle,
           theme: nextTheme || undefined,
-          notes: nextNotes || undefined,
+          notes: nextNotes,
           worship_leader_id: nextLeaderIds[0] || '',
           worship_leader_name: formatLeaderNames(nextLeaderIds),
           worship_leaders: leadersData,
@@ -507,7 +532,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   };
 
   return (
-    <div className="plan-page space-y-4 max-w-3xl mx-auto text-[#FFF5E6]">
+    <div inert={saving} aria-busy={saving} className="plan-page space-y-4 max-w-3xl mx-auto text-[#FFF5E6]">
       {/* Top Header Row with Circle Back Button & Utility Actions */}
       <div className="flex items-center justify-between">
         <button
@@ -785,7 +810,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                 onBlur={handleBlurSave}
               />
             </label>
-            <div className="plan-pair">
+            <div className="plan-pair plan-schedule">
               <label>
                 Date
                 <input
@@ -841,6 +866,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           title="Worship team"
           icon={Users}
           initial
+          fixed
           summary={activeLeaderIds.length ? teamSummary : 'Choose a worship leader before publishing'}
         >
           <TeamPicker
@@ -879,12 +905,6 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           {lineupSongs.map((item, index) => {
             const originalSong = songs.find((s) => s.id === item.song_id);
             const expanded = expandedSongId === item.id;
-            const singers = members.filter(
-              (m) =>
-                m.vocal_range !== 'Instrumentalist' ||
-                activeLeaderIds.includes(m.id) ||
-                m.id === item.assigned_vocalist_id
-            );
             return (
               <div className="plan-song" key={item.id}>
                 <div className="plan-song-row">
@@ -956,7 +976,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                           <option value="">Unassigned</option>
                           {item.assigned_vocalist_id &&
                             !singers.some((m) => m.id === item.assigned_vocalist_id) && (
-                              <option value={item.assigned_vocalist_id}>{item.assigned_vocalist_name}</option>
+                              <option disabled value={item.assigned_vocalist_id}>Previous assignment</option>
                             )}
                           {singers.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -1052,7 +1072,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           </button>
           <button type="button" onClick={() => handleSave('published')}>
             <Send />
-            Publish
+            {saving ? 'Saving…' : 'Publish'}
           </button>
         </div>
       </div>

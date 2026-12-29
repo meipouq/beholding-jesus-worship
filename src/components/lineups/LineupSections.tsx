@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Crown, Guitar, Mic2, MonitorPlay, type LucideIcon } from 'lucide-react';
 import type { TeamMember } from '../../types';
-import { classifyMemberGroup } from '../../utils/teamRoles';
-import { Verified } from '../common/RoleIdentity';
+import { canSingInLineup, classifyMemberGroup } from '../../utils/teamRoles';
 import './lineup-editor.css';
 
 export function Panel({
@@ -11,29 +10,43 @@ export function Panel({
   summary,
   children,
   initial = false,
+  fixed = false,
 }: {
   title: string;
   icon: LucideIcon;
   summary: string;
   children: ReactNode;
   initial?: boolean;
+  fixed?: boolean;
 }) {
   const [open, setOpen] = useState(initial);
   return (
     <section className="plan-section">
       <h2>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="plan-icon">
-            <Icon />
+        {fixed ? (
+          <span className="plan-fixed">
+            <span className="plan-icon">
+              <Icon />
+            </span>
+            <span>
+              {title}
+              <small>{summary}</small>
+            </span>
           </span>
-          <span>
-            {title}
-            <small>{summary}</small>
-          </span>
-          <ChevronDown />
-        </button>
+        ) : (
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="plan-icon">
+              <Icon />
+            </span>
+            <span>
+              {title}
+              <small>{summary}</small>
+            </span>
+            <ChevronDown />
+          </button>
+        )}
       </h2>
-      <div hidden={!open} className="plan-content">
+      <div hidden={!fixed && !open} className="plan-content">
         {children}
       </div>
     </section>
@@ -56,7 +69,7 @@ function Face({ person }: { person: TeamMember }) {
   );
 }
 
-type Group = 'leaders' | 'vocals' | 'band' | 'media';
+type Group = 'vocals' | 'band' | 'media';
 type GroupConfig = {
   id: Group;
   title: string;
@@ -98,18 +111,10 @@ export function TeamPicker({
   }
   const groups: GroupConfig[] = [
     {
-      id: 'leaders',
-      title: 'Worship leaders',
-      icon: Crown,
-      people: members,
-      ids: leaders,
-      update: onLeaders,
-    },
-    {
       id: 'vocals',
       title: 'Vocalists',
       icon: Mic2,
-      people: members.filter((m) => m.vocal_range !== 'Instrumentalist' || vocals.includes(m.id)),
+      people: members.filter(canSingInLineup),
       ids: vocals,
       update: onVocals,
     },
@@ -118,9 +123,40 @@ export function TeamPicker({
   ];
   return (
     <div className="plan-groups">
+      <div className="plan-group plan-leaders">
+        <div className="plan-group-toggle">
+          <Crown />
+          <span>
+            Worship leaders<small>Choose up to 3. The first person leads.</small>
+          </span>
+          <b>{leaders.length}/3</b>
+        </div>
+        <div className="plan-names">
+          {members.filter(canSingInLineup).map((person) => {
+            const selected = leaders.includes(person.id);
+            return (
+              <button
+                type="button"
+                key={person.id}
+                aria-pressed={selected}
+                disabled={!selected && leaders.length >= 3}
+                onClick={() =>
+                  onLeaders(selected ? leaders.filter((key) => key !== person.id) : [...leaders, person.id])
+                }
+              >
+                {selected && <Check />}
+                {person.name}
+              </button>
+            );
+          })}
+          {!members.some(canSingInLineup) && (
+            <p>Add a worship leader or vocalist to the team directory first.</p>
+          )}
+        </div>
+      </div>
       {groups.map(({ id, title, icon: Icon, people, ids, update }) => {
         const open = active === id;
-        const limited = id === 'leaders';
+        const namesOnly = id === 'vocals';
         const selected = ids
           .map((key) => people.find((p) => p.id === key))
           .filter((p): p is TeamMember => !!p);
@@ -139,25 +175,16 @@ export function TeamPicker({
               <Icon />
               <span>
                 {title}
-                <small>
-                  {selected.length
-                    ? selected.map((p) => p.name).join(', ')
-                    : limited
-                      ? 'Choose 1 to 3 leaders'
-                      : 'No one selected'}
-                </small>
+                <small>{selected.length ? selected.map((p) => p.name).join(', ') : 'No one selected'}</small>
               </span>
-              {!open && selected.length > 0 && (
+              {!namesOnly && !open && selected.length > 0 && (
                 <span className="plan-stack">
                   {selected.slice(0, 3).map((p) => (
                     <Face key={p.id} person={p} />
                   ))}
                 </span>
               )}
-              <b>
-                {selected.length}
-                {limited ? '/3' : ''}
-              </b>
+              <b>{selected.length}</b>
               <ChevronDown />
             </button>
             {open && (
@@ -167,19 +194,15 @@ export function TeamPicker({
                 ) : (
                   <>
                     <div className="plan-tools">
-                      <span>
-                        {limited ? 'First selected leads the service.' : 'Tap a name to select or remove.'}
-                      </span>
-                      {!limited && (
-                        <button type="button" onClick={() => update(people.map((p) => p.id))}>
-                          Select all
-                        </button>
-                      )}
+                      <span>Tap a name to select or remove.</span>
+                      <button type="button" onClick={() => update(people.map((p) => p.id))}>
+                        Select all
+                      </button>
                       <button type="button" disabled={!ids.length} onClick={() => update([])}>
                         Clear
                       </button>
                     </div>
-                    <div className="plan-people">
+                    <div className={namesOnly ? 'plan-names' : 'plan-people'}>
                       {people.map((person) => {
                         const picked = ids.includes(person.id);
                         const available = person.availability === 'Available';
@@ -188,22 +211,28 @@ export function TeamPicker({
                             type="button"
                             key={person.id}
                             aria-pressed={picked}
-                            disabled={limited && !picked && ids.length >= 3}
+
                             onClick={() =>
                               update(picked ? ids.filter((key) => key !== person.id) : [...ids, person.id])
                             }
                           >
-                            <Face person={person} />
-                            <span>
-                              {person.name}
-                              <Verified id={person.id} />
-                              <small>{id === 'vocals' ? person.vocal_range : person.role_title}</small>
-                              {person.availability && (
-                                <small className={available ? 'plan-free' : 'plan-away'}>
-                                  {person.availability}
-                                </small>
-                              )}
-                            </span>
+                            {namesOnly ? (
+                              person.name
+                            ) : (
+                              <>
+                                <Face person={person} />
+                                <span>
+                                  {person.name}
+
+                                  <small>{person.role_title}</small>
+                                  {person.availability && (
+                                    <small className={available ? 'plan-free' : 'plan-away'}>
+                                      {person.availability}
+                                    </small>
+                                  )}
+                                </span>
+                              </>
+                            )}
                             {picked && <Check />}
                           </button>
                         );

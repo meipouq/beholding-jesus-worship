@@ -1,4 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { normalizeLineup } from '../utils/lineupPublishing';
+import { parseServiceDateTime } from '../utils/serviceSchedule';
 import { StorageService } from './storage';
 import { ServiceLineup, Announcement } from '../types';
 import { formatDisplayTime } from '../utils/timeFormat';
@@ -233,6 +235,7 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
 
   try {
     let totalPulled = 0;
+    const revision = lineupRevision;
 
     const [
       { data: members, error: memErr },
@@ -271,16 +274,8 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
       StorageService.setSongs(songs);
       totalPulled += songs.length;
     }
-    if (!linErr && Array.isArray(lineups)) {
-      const normalizedLineups = lineups.map(l => {
-        if (l.status === 'draft' && (l.notes?.includes('[CANCELLED]') || l.history?.some((h: any) => h?.action?.toLowerCase().includes('cancel')))) {
-          return { ...l, status: 'cancelled' };
-        }
-        if ((l.status === 'published' || l.status === 'completed') && (l.notes?.includes('[COMPLETED]') || l.history?.some((h: any) => h?.action?.toLowerCase().includes('complete')))) {
-          return { ...l, status: 'completed' };
-        }
-        return l;
-      });
+    if (!linErr && Array.isArray(lineups) && revision === lineupRevision && !lineupWrites.size) {
+      const normalizedLineups = lineups.map(l => normalizeLineup(l, parseServiceDateTime(l.service_date,l.service_time).startDate));
       StorageService.setLineups(normalizedLineups);
       totalPulled += lineups.length;
     }
@@ -309,7 +304,28 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
 }
 
 // Asynchronous single-record sync helpers with column whitelist and self-healing retries
-export async function syncRecordToSupabase(table: string, rawRecord: any): Promise<{ success: boolean; error?: any }> {
+type SyncResult = { success: boolean; error?: unknown };
+const lineupWrites = new Map<string, Promise<SyncResult>>();
+let lineupRevision = 0;
+
+// A slow autosave must never overtake Publish or a subsequent deletion.
+function queueLineupWrite(id: string, write: () => Promise<SyncResult>) {
+  lineupRevision++;
+  const previous = lineupWrites.get(id);
+  const pending = previous ? previous.then(write, write) : write();
+  lineupWrites.set(id, pending);
+  return pending.finally(() => {
+    lineupRevision++;
+    if (lineupWrites.get(id) === pending) lineupWrites.delete(id);
+  });
+}
+
+export function syncRecordToSupabase(table: string, rawRecord: any) {
+  const write = () => upsertRecord(table, rawRecord);
+  return table === 'service_lineups' ? queueLineupWrite(rawRecord.id, write) : write();
+}
+
+async function upsertRecord(table: string, rawRecord: any): Promise<SyncResult> {
   const client = getSupabase();
   if (!client) return { success: false, error: 'Supabase client not available' };
   try {
@@ -348,7 +364,12 @@ export async function syncRecordToSupabase(table: string, rawRecord: any): Promi
   }
 }
 
-export async function deleteRecordFromSupabase(table: string, id: string): Promise<{ success: boolean; error?: any }> {
+export function deleteRecordFromSupabase(table: string, id: string) {
+  const write = () => deleteRecord(table, id);
+  return table === 'service_lineups' ? queueLineupWrite(id, write) : write();
+}
+
+async function deleteRecord(table: string, id: string): Promise<SyncResult> {
   const client = getSupabase();
   if (!client) return { success: false, error: 'Supabase client not available' };
   try {

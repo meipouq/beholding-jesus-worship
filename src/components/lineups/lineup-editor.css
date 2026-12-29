@@ -6,6 +6,7 @@
   font-size: 14px;
 }
 .plan-heading,
+.plan-fixed,
 .plan-section h2 button,
 .plan-group-toggle,
 .plan-people button,
@@ -65,8 +66,10 @@
   font-weight: 650;
   min-width: 0;
 }
+.plan-fixed,
 .plan-section h2 button {
   font-size: 17px;
+  font-weight: 650;
   padding: 18px 20px;
   letter-spacing: -0.02em;
 }
@@ -355,15 +358,6 @@
   margin-left: auto;
   color: #ffaca0;
 }
-.plan-bottom {
-  position: fixed;
-  left: 256px;
-  right: 0;
-  bottom: 12px;
-  padding: 0 32px;
-  z-index: 25;
-  pointer-events: none;
-}
 .plan-bottom > div {
   pointer-events: auto;
   max-width: 768px;
@@ -394,6 +388,7 @@
     filter: brightness(1.18);
     color: var(--honey);
   }
+  .plan-names button[aria-pressed='true']:enabled:hover,
   .plan-bottom button:last-child:hover {
     color: #1c1409;
   }
@@ -401,15 +396,6 @@
 @media (max-width: 767px) {
   .plan-page {
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
-  }
-  .plan-bottom {
-    left: 0;
-    bottom: calc(68px + max(0.85rem, env(safe-area-inset-bottom)));
-    padding: 0 12px;
-    transition: bottom 0.25s;
-  }
-  body:has(nav.translate-y-24) .plan-bottom {
-    bottom: max(0.85rem, env(safe-area-inset-bottom));
   }
   .plan-bottom > div {
     gap: 6px;
@@ -424,6 +410,7 @@
   .plan-heading h1 {
     font-size: 30px;
   }
+  .plan-fixed,
   .plan-section h2 button {
     padding: 14px;
     font-size: 16px;
@@ -499,5 +486,90 @@
       opacity: 0.3;
       transform: translateY(-4px);
     }
+  }
+}
+.plan-page {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.plan-pair > *,
+.plan-inputs > *,
+.plan-schedule .relative {
+  min-width: 0;
+  max-width: 100%;
+}
+.plan-schedule > * {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.plan-schedule input[type='date'],
+.plan-schedule [role='button'][aria-haspopup='dialog'] {
+  margin: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  height: 48px;
+}
+.plan-schedule input[type='date'] {
+  appearance: none;
+  -webkit-appearance: none;
+  line-height: normal;
+  text-align: left;
+}
+.plan-schedule input::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.3em;
+}
+.plan-schedule > div > .relative {
+  margin-top: 0;
+}
+.plan-schedule .relative > .absolute {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.plan-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-leaders .plan-names {
+  padding: 0 14px 14px;
+}
+.plan-names button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 42px;
+  max-width: 100%;
+  border: 1px solid #514435;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: #191510;
+}
+.plan-names button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.plan-names button[aria-pressed='true'] {
+  background: #f3be5d;
+  color: #21160b;
+  border-color: #ffd783;
+}
+.plan-leaders > .plan-group-toggle {
+  cursor: default;
+}
+@media (max-width: 600px), (min-width: 768px) and (max-width: 900px) {
+  .plan-schedule .relative > .absolute {
+    padding: 8px;
+  }
+  .plan-schedule .relative > .absolute > div {
+    min-width: 0;
+    flex-wrap: wrap;
   }
 }

@@ -88,19 +88,19 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
     try {
       const res = await dispatchPushBroadcast({
         title: '🔔 Worship Team Test Alert',
-        body: `Hello ${currentUser.name}! Push notifications are working perfectly on your device.`,
+        body: 'This is a test of worship team notifications.',
         url: '/',
         category: 'general',
       });
-      if (res.success) {
+      if (res.success && res.sentCount) {
         setFeedback({
           type: 'success',
-          text: `Test alert dispatched! Sent to ${res.sentCount || 1} active device(s). Check your Lock Screen or Notification Center!`,
+          text: `Test accepted for ${res.sentCount} device(s). Failed for ${res.failedCount || 0}.`,
         });
       } else {
         setFeedback({
           type: 'error',
-          text: res.error || 'Failed to dispatch test notification.',
+          text: res.error || 'No devices accepted the test notification.',
         });
       }
     } catch (err: any) {
@@ -257,7 +257,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                     className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] active:scale-[0.98] text-[#100E0B] font-black text-xs sm:text-sm shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <Bell className="w-4 h-4 fill-[#100E0B] text-[#100E0B]" />
-                    <span>{testing ? 'Sending alert...' : 'Send Test Notification to this Device'}</span>
+                    <span>{testing ? 'Sending alert...' : 'Send test to all subscribed devices'}</span>
                   </button>
                   <button
                     onClick={handleDisablePush}

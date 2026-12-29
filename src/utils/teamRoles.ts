@@ -163,6 +163,13 @@ export function classifyMemberGroup(member: Pick<TeamMember, 'role_title' | 'voc
   return 'vocalist';
 }
 
+export function canSingInLineup(member: TeamMember): boolean {
+  const title = member.role_title?.trim();
+  if (title) return /\b(worship (team )?lead(er)?|vocal(s|ist)?|singer)\b/i.test(title);
+  return VOCAL_RANGES.some(range => range === member.vocal_range) &&
+    (!member.instrument || /vocal|singer/i.test(member.instrument));
+}
+
 export function isSuperAdminUser(member?: Pick<TeamMember, 'role' | 'username'> | null): boolean {
   if (!member) return false;
   if (member.role === 'super_admin') return true;

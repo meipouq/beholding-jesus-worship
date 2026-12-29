@@ -17,6 +17,7 @@ import { StorageService } from '../services/storage';
 import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, deleteTeamMemberPermanently, getSupabase } from '../services/supabase';
 import { AuthService } from '../services/auth';
 import { isAdminUser, isSuperAdminUser } from '../utils/teamRoles';
+import { cleanLineupNotes, publicationNotice } from '../utils/lineupPublishing';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
 import { dispatchPushBroadcast } from '../services/pushNotifications';
 
@@ -105,7 +106,7 @@ interface WorshipContextType {
   shouldOpenLineupBuilder: boolean;
   openCreateLineup: () => void;
   clearOpenLineupBuilder: () => void;
-  saveLineup: (lineup: ServiceLineup, notify?: boolean) => void;
+  saveLineup: (lineup: ServiceLineup, notify?: boolean) => Promise<boolean>;
   deleteLineup: (id: string) => void;
   duplicateLineup: (id: string) => ServiceLineup;
   cancelLineup: (id: string) => void;
@@ -205,6 +206,22 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
+  // Other devices derive the same bell entry from the saved publication event.
+  // Never mark previously read notices unread after a poll.
+  const receivePublications = (records: ServiceLineup[]) => {
+    const seen = new Set(StorageService.getNotifications().map((n) => n.id));
+    let next: NotificationItem[] | undefined;
+    for (const item of records) {
+      const notice = publicationNotice(item);
+      if (!notice || seen.has(notice.id)) continue;
+      if (parseServiceDateTime(item.service_date, item.service_time).endDate.getTime() <= Date.now())
+        continue;
+      seen.add(notice.id);
+      next = StorageService.addNotification(notice);
+    }
+    if (next) setNotifications(next);
+  };
+
   // Multi-device real-time sync with Supabase
   useEffect(() => {
     if (!isOnline) return;
@@ -229,7 +246,9 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setMembers(StorageService.getMembers());
           setCategories(StorageService.getCategories());
           setSongs(StorageService.getSongs());
-          setLineups(StorageService.getLineups());
+          const syncedLineups = StorageService.getLineups();
+          setLineups(syncedLineups);
+          if (isAuthenticated) receivePublications(syncedLineups);
           setRehearsals(StorageService.getRehearsals());
           setTasks(StorageService.getTasks());
           setAnnouncements(StorageService.getAnnouncements());
@@ -319,7 +338,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         client.removeChannel(channel);
       }
     };
-  }, [isOnline]);
+  }, [isOnline, isAuthenticated, currentUser.id]);
 
   const playVideo = (title: string, url: string) => {
     setActiveVideo({ title, url });
@@ -622,67 +641,75 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Service Lineups
-  const saveLineup = (lineup: ServiceLineup, notify = false) => {
-    const isNew = !lineups.some(l => l.id === lineup.id);
+  const saveLineup = async (lineup: ServiceLineup, notify = false) => {
+    const isNew = !lineups.some((l) => l.id === lineup.id);
     const updatedLineup: ServiceLineup = {
       ...lineup,
       created_by: lineup.created_by || currentUser.name,
       updated_by: currentUser.name,
       updated_at: new Date().toISOString(),
-      history: isNew
-        ? [
-            {
-              id: `h-${Date.now()}`,
-              action: 'Created worship set',
-              user_name: currentUser.name,
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            }
-          ]
-        : notify
-        ? [
-            ...(lineup.history || []),
-            {
-              id: `h-${Date.now()}`,
-              action: lineup.status === 'published' ? 'Published worship set' : 'Updated lineup',
-              user_name: currentUser.name,
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            }
-          ]
-        : (lineup.history || [])
+      notes: notify ? cleanLineupNotes(lineup.notes) : lineup.notes,
+      history: [
+        ...(lineup.history || []),
+        ...(isNew
+          ? [
+              {
+                id: 'created-' + Date.now(),
+                action: 'Created worship set',
+                user_name: currentUser.name,
+                timestamp: new Date().toLocaleTimeString(),
+              },
+            ]
+          : []),
+        ...(notify
+          ? [
+              {
+                id: 'pub-' + Date.now(),
+                action: 'Published worship set',
+                user_name: currentUser.name,
+                timestamp: new Date().toLocaleString(),
+              },
+            ]
+          : []),
+      ],
     };
     if (isNew) {
       updatedLineup.created_at = new Date().toISOString();
     }
-    const updated = StorageService.saveLineup(updatedLineup);
-    setLineups(updated);
-    if (isNew || notify) {
-      logActivity(isNew ? 'created service lineup' : 'saved service lineup', updatedLineup.title);
-    }
-    syncRecordToSupabase('service_lineups', updatedLineup);
-
-    if (notify) {
-      const notif: NotificationItem = {
-        actor_id: currentUser.id,
-        id: `notif-${Date.now()}`,
-        title: updatedLineup.status === 'published' ? 'Service Lineup Published!' : 'Lineup Updated',
-        message: `${updatedLineup.title} for ${updatedLineup.service_date} (${updatedLineup.songs.length} songs) posted by ${currentUser.name}.`,
-        type: 'lineup',
-        link_module: 'lineups',
-        is_read: false,
-        created_at: 'Just now'
-      };
-      setNotifications(StorageService.addNotification(notif));
-
-      // Trigger Web Push notification for mobile lock-screen & home-screen alerts
-      if (updatedLineup.status === 'published') {
-        dispatchPushBroadcast({
-          title: 'Service Lineup Published!',
-          body: `${updatedLineup.title} for ${updatedLineup.service_date} (${updatedLineup.songs.length} songs) posted by ${currentUser.name}.`,
-          url: '/?module=lineups',
-          category: 'lineup'
-        });
+    if (!notify) setLineups(StorageService.saveLineup(updatedLineup));
+    const result = await syncRecordToSupabase('service_lineups', updatedLineup);
+    if (!result.success) return false;
+    if (isNew || notify)
+      logActivity(notify ? 'published service lineup' : 'created service lineup', updatedLineup.title);
+    if (!notify) return true;
+    setLineups(StorageService.saveLineup(updatedLineup));
+    const notice = publicationNotice(updatedLineup);
+    if (notice) {
+      if (!StorageService.getNotifications().some((n) => n.id === notice.id)) {
+        setNotifications(StorageService.addNotification({ ...notice, actor_id: currentUser.id }));
       }
+      const result = await dispatchPushBroadcast({
+        title: notice.title,
+        body: notice.message,
+        url: '/?module=lineups',
+        category: 'lineup',
+        notification_id: notice.id,
+      });
+      const ended =
+        parseServiceDateTime(updatedLineup.service_date, updatedLineup.service_time).endDate.getTime() <=
+        Date.now();
+      const destination = ended ? 'Service history' : 'the Home dashboard';
+      const delivery = !result.success
+        ? 'Phone alerts failed. ' + (result.error || 'Check push settings.')
+        : !result.sentCount
+          ? 'No devices accepted a push notification. Check notification settings.'
+          : 'Push accepted for ' +
+            result.sentCount +
+            ' device(s).' +
+            (result.failedCount ? ' Failed for ' + result.failedCount + '.' : '');
+      alert('Published to ' + destination + '. ' + delivery);
     }
+    return true;
   };
 
   const deleteLineup = (id: string) => {
@@ -701,6 +728,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const newLineup: ServiceLineup = {
       ...original,
       id: `lineup-${Date.now()}`,
+      notes: cleanLineupNotes(original.notes),
       title: `${original.title} (Copy)`,
       status: 'draft',
       created_by: currentUser.name,
@@ -744,30 +772,10 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const publishLineup = (id: string) => {
     const currentList = StorageService.getLineups();
-    const target = currentList.find(l => l.id === id);
+    const target = currentList.find((l) => l.id === id);
     if (!target) return;
-    const cleanNotes = (target.notes || '')
-      .replace(/\[COMPLETED\]\s*/g, '')
-      .replace(/\[CANCELLED\]\s*/g, '')
-      .trim();
-    const updatedLineup: ServiceLineup = {
-      ...target,
-      status: 'published',
-      notes: cleanNotes,
-      updated_by: currentUser.name,
-      updated_at: new Date().toISOString()
-    };
-    const updated = StorageService.saveLineup(updatedLineup);
-    setLineups(updated);
-    logActivity('published service lineup', updatedLineup.title);
-    syncRecordToSupabase('service_lineups', updatedLineup);
-
-    // Broadcast Web Push alert to all team members
-    dispatchPushBroadcast({
-      title: 'Service Lineup Published!',
-      body: `${updatedLineup.title} for ${updatedLineup.service_date} is now published by ${currentUser.name}!`,
-      url: '/?module=lineups',
-      category: 'lineup'
+    void saveLineup({ ...target, status: 'published' }, true).then((success) => {
+      if (!success) alert('Could not publish. Check your connection and try again.');
     });
   };
 
@@ -783,8 +791,17 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...target,
       status: 'completed',
       notes: notesWithCompleted,
+      history: [
+        ...(target.history || []),
+        {
+          id: 'completed-' + Date.now(),
+          action: 'Completed service',
+          user_name: currentUser.name,
+          timestamp: new Date().toLocaleString(),
+        },
+      ],
       updated_by: currentUser.name,
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
     };
     const updated = StorageService.saveLineup(updatedLineup);
     setLineups(updated);

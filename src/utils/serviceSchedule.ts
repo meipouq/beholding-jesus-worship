@@ -1,4 +1,4 @@
-import { ServiceLineup } from '../types';
+import type { ServiceLineup } from '../types';
 
 export interface ServiceTimeRange {
   startDate: Date;
