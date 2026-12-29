@@ -30,7 +30,6 @@ const GROUP_ORDER: TeamRoleGroup[] = ['leader', 'vocalist', 'musician', 'tech'];
 
 export const VocalistsView: React.FC = () => {
   const { members, saveMember, deleteMember, songs, currentUser } = useWorship();
-  const { canManage, accessInfo } = useWorship();
   const [search, setSearch] = useState('');
   const [selectedRoleGroup, setSelectedRoleGroup] = useState<RoleFilter>('ALL');
   const [selectedRange, setSelectedRange] = useState('ALL');
@@ -161,7 +160,7 @@ export const VocalistsView: React.FC = () => {
         </div>
 
         <button
-          hidden={!canManage} onClick={() => setIsAdding(true)}
+          onClick={() => setIsAdding(true)}
           className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all shrink-0 self-start sm:self-auto active:scale-95 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -413,14 +412,14 @@ export const VocalistsView: React.FC = () => {
 
                           <div className="flex items-center gap-1 shrink-0">
                             <button
-                              hidden={!canManage} onClick={() => setEditingVocalist(member)}
+                              onClick={() => setEditingVocalist(member)}
                               className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C] cursor-pointer"
                               title="Edit Profile"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
                             <button
-                              hidden={!canManage || accessInfo?.access!=="owner"} onClick={() => {
+                              onClick={() => {
                                 if (window.confirm(`Remove ${member.name} from the worship team directory?`)) {
                                   deleteMember(member.id);
                                 }
@@ -476,7 +475,7 @@ export const VocalistsView: React.FC = () => {
                             </div>
 
                             <button
-                              hidden={!canManage} onClick={() => setEditingVocalist(member)}
+                              onClick={() => setEditingVocalist(member)}
                               className="px-3.5 py-2 rounded-xl bg-[#29231C] hover:bg-[#E5AF45] text-[#FFF5E6] hover:text-[#100E0B] text-xs font-bold flex items-center gap-1.5 transition-all border border-[#393027] cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />

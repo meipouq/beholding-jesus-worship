@@ -42,7 +42,6 @@ export const AnnouncementsView: React.FC = () => {
     publishAnnouncement,
     unpublishAnnouncement
   } = useWorship();
-  const { canManage } = useWorship();
 
   const [editingAnn, setEditingAnn] = useState<Announcement | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -51,7 +50,7 @@ export const AnnouncementsView: React.FC = () => {
   // Filter based on tab
   const filtered = announcements.filter((ann) => {
     const isPub = !ann.status || ann.status === 'published';
-    if (!canManage || tabFilter === 'published') return isPub;
+    if (tabFilter === 'published') return isPub;
     if (tabFilter === 'draft') return ann.status === 'draft';
     return true;
   });
@@ -85,7 +84,7 @@ export const AnnouncementsView: React.FC = () => {
         </div>
 
         <button
-          hidden={!canManage} onClick={() => setIsAdding(true)}
+          onClick={() => setIsAdding(true)}
           className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all self-start sm:self-auto active:scale-95 cursor-pointer"
         >
           <Plus className="w-4 h-4 text-[#100E0B] stroke-[2.5]" />
@@ -106,7 +105,7 @@ export const AnnouncementsView: React.FC = () => {
           Published ({publishedCount})
         </button>
         <button
-          hidden={!canManage} onClick={() => setTabFilter('draft')}
+          onClick={() => setTabFilter('draft')}
           className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
             tabFilter === 'draft'
               ? 'bg-[#E5AF45] text-[#100E0B] shadow-sm'
@@ -116,7 +115,7 @@ export const AnnouncementsView: React.FC = () => {
           Drafts ({draftCount})
         </button>
         <button
-          hidden={!canManage} onClick={() => setTabFilter('all')}
+          onClick={() => setTabFilter('all')}
           className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
             tabFilter === 'all'
               ? 'bg-[#E5AF45] text-[#100E0B] shadow-sm'
@@ -139,7 +138,7 @@ export const AnnouncementsView: React.FC = () => {
               Keep the worship team aligned! Post official updates, call times, rehearsal schedules, or ministry guidelines.
             </p>
             <button
-              hidden={!canManage} onClick={() => setIsAdding(true)}
+              onClick={() => setIsAdding(true)}
               className="mt-5 flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold shadow-sm transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#100E0B]" />
@@ -197,7 +196,7 @@ export const AnnouncementsView: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     {isDraft ? (
                       <button
-                        hidden={!canManage} onClick={() => publishAnnouncement(ann.id)}
+                        onClick={() => publishAnnouncement(ann.id)}
                         className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/60 text-[#79BB8B] border border-[#79BB8B]/30 text-xs font-bold transition-colors cursor-pointer"
                         title="Publish this announcement"
                       >
@@ -206,7 +205,7 @@ export const AnnouncementsView: React.FC = () => {
                       </button>
                     ) : (
                       <button
-                        hidden={!canManage} onClick={() => unpublishAnnouncement(ann.id)}
+                        onClick={() => unpublishAnnouncement(ann.id)}
                         className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#29231C] hover:bg-[#393027] text-[#B8ADA0] hover:text-[#FFF5E6] border border-[#393027] text-xs font-bold transition-colors cursor-pointer"
                         title="Unpublish to draft"
                       >
@@ -216,14 +215,14 @@ export const AnnouncementsView: React.FC = () => {
                     )}
 
                     <button
-                      hidden={!canManage} onClick={() => setEditingAnn(ann)}
+                      onClick={() => setEditingAnn(ann)}
                       className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C] transition-colors cursor-pointer"
                       title="Edit Announcement"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      hidden={!canManage} onClick={() => {
+                      onClick={() => {
                         if (window.confirm(`Delete announcement "${ann.title}"?`)) {
                           deleteAnnouncement(ann.id);
                         }

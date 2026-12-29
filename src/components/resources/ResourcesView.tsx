@@ -16,7 +16,6 @@ import { WorshipResource } from '../../types';
 
 export const ResourcesView: React.FC = () => {
   const { resources, saveResource, deleteResource, currentUser } = useWorship();
-  const { canManage } = useWorship();
   const [isAdding, setIsAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<WorshipResource['category']>('Chord Charts');
@@ -64,7 +63,7 @@ export const ResourcesView: React.FC = () => {
         </div>
 
         <button
-          hidden={!canManage} onClick={() => setIsAdding(true)}
+          onClick={() => setIsAdding(true)}
           className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all shrink-0 self-start sm:self-auto active:scale-95 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -121,7 +120,7 @@ export const ResourcesView: React.FC = () => {
               </button>
 
               <button
-                hidden={!canManage} onClick={() => {
+                onClick={() => {
                   if (window.confirm(`Delete resource "${res.title}"?`)) {
                     deleteResource(res.id);
                   }

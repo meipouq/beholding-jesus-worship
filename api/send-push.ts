@@ -56,13 +56,6 @@ export default async function handler(req: any, res: any) {
     const supabase = createClient(getSupabaseUrl(), getSupabaseKey(), {
       auth: { persistSession: false },
     });
-    const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-    if (!token) return res.status(401).json({error:'Sign in required.'});
-    const caller = createClient(getSupabaseUrl(), process.env.VITE_SUPABASE_ANON_KEY!, {
-      global:{headers:{Authorization:'Bearer '+token}}, auth:{persistSession:false}
-    });
-    const {data:access}=await caller.rpc('worship_access');
-    if (!['admin','owner'].includes(access)) return res.status(403).json({error:'Administrator access required.'});
     let bodyData = req.body;
     if (typeof bodyData === 'string') {
       try {

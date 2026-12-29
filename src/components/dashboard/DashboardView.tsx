@@ -1,4 +1,3 @@
-import { getSupabase } from '../../services/supabase';
 import React, { useState, useEffect } from 'react';
 import {
   Music2,
@@ -117,7 +116,7 @@ export const DashboardView: React.FC = () => {
     activities,
     saveAnnouncement,
     duplicateLineup,
-    canManage, refreshAccess,
+    saveMember,
     setCurrentUser,
     setIsAuthModalOpen,
     setActiveModule,
@@ -127,7 +126,6 @@ export const DashboardView: React.FC = () => {
     openChords,
     currentUser
   } = useWorship();
-
 
   const [sharingLineup, setSharingLineup] = useState<ServiceLineup | null>(null);
   const [isAddingAnnouncement, setIsAddingAnnouncement] = useState(false);
@@ -161,7 +159,7 @@ export const DashboardView: React.FC = () => {
   const vocalistsCount = members.filter(m => m.vocal_range !== 'Instrumentalist').length || members.length;
 
   const handleCreateLineup = () => {
-    if (canManage) openCreateLineup(); else setActiveModule('lineups');
+    openCreateLineup();
   };
 
   const handleDuplicateLineup = (id: string) => {
@@ -196,9 +194,9 @@ export const DashboardView: React.FC = () => {
     ? isUserAssignedNext
       ? "You're On Deck"
       : `${primaryLineup.service_date.slice(5)} • ${primaryLineup.songs.length} Songs`
-    : canManage ? 'Plan Lineup' : 'View Lineups';
+    : 'Plan Lineup';
 
-  const handleCycleAvailability = async () => {
+  const handleCycleAvailability = () => {
     if (!liveMemberRecord) return;
     const idx = AVAILABILITY_ORDER.indexOf(userAvailability);
     const nextStatus = AVAILABILITY_ORDER[(idx + 1) % AVAILABILITY_ORDER.length];
@@ -206,10 +204,10 @@ export const DashboardView: React.FC = () => {
       ...liveMemberRecord,
       availability: nextStatus
     };
-    const result=await getSupabase()?.rpc('set_my_availability',{value:nextStatus});
-    if (!result || result.error) { window.alert('Connect and sign in to change availability.'); return; }
-    setCurrentUser({...updatedMember,username:currentUser.username});
-    refreshAccess();
+    setCurrentUser(updatedMember);
+    if (members.some((m) => m.id === updatedMember.id)) {
+      saveMember(updatedMember);
+    }
   };
 
   const handleCycleVerse = () => {
@@ -476,7 +474,7 @@ export const DashboardView: React.FC = () => {
               </p>
             </div>
             <button
-              hidden={!canManage} onClick={handleCreateLineup}
+              onClick={handleCreateLineup}
               className="px-4 py-2.5 rounded-2xl bg-[#E5AF45] text-[#100E0B] hover:bg-[#FFC85C] text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
             >
               <Plus className="w-4 h-4 text-[#100E0B]" />
@@ -494,7 +492,7 @@ export const DashboardView: React.FC = () => {
               setActiveLineupId(id);
               setActiveModule('lineups');
             }}
-            onCreateLineup={canManage ? handleCreateLineup : undefined}
+            onCreateLineup={handleCreateLineup}
           />
         )}
 
@@ -679,10 +677,10 @@ export const DashboardView: React.FC = () => {
                 </div>
                 <h3 className="text-base font-bold text-[#FFF5E6]">No Upcoming Service Lineup Scheduled</h3>
                 <p className="text-xs text-[#B8ADA0] mt-1 max-w-sm">
-                  Published services will appear here with a live countdown.
+                  Create and publish a worship service lineup. The system will automatically detect the nearest date and time, show its live countdown, and manage rotation.
                 </p>
                 <button
-                  hidden={!canManage} onClick={handleCreateLineup}
+                  onClick={handleCreateLineup}
                   className="mt-5 py-3 px-5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4 text-[#100E0B]" />
@@ -701,7 +699,7 @@ export const DashboardView: React.FC = () => {
                 setActiveLineupId(id);
                 setActiveModule('lineups');
               }}
-              onCreateLineup={canManage ? handleCreateLineup : undefined}
+              onCreateLineup={handleCreateLineup}
             />
           )}
 
@@ -727,7 +725,7 @@ export const DashboardView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  hidden={!canManage} onClick={() => setIsAddingAnnouncement(true)}
+                  onClick={() => setIsAddingAnnouncement(true)}
                   className="flex items-center gap-1 text-xs font-bold text-[#E5AF45] hover:text-[#FFC85C] bg-[#29231C] hover:bg-[#2f2f2f] px-2.5 py-1 rounded-xl border border-[#393027] transition-colors cursor-pointer"
                   title="Add Announcement"
                 >
@@ -902,7 +900,7 @@ export const DashboardView: React.FC = () => {
         </button>
 
         <button
-          hidden={!canManage} onClick={handleCreateLineup}
+          onClick={handleCreateLineup}
           className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
         >
           <CalendarPlus className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
@@ -914,7 +912,7 @@ export const DashboardView: React.FC = () => {
           className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
         >
           <Calendar className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Rehearsals</span>
+          <span className="text-xs font-bold tracking-tight">Manage Rehearsal</span>
         </button>
 
         <button

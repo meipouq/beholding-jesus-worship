@@ -16,5 +16,5 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "api/accounts.ts", "api/send-push.ts"]
+  "include": ["vite.config.ts"]
 }

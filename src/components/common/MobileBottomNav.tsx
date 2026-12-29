@@ -1,4 +1,3 @@
-import { ShieldCheck } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Home,
@@ -20,7 +19,7 @@ import { useWorship, AppModule } from '../../context/WorshipContext';
 
 export const MobileBottomNav: React.FC = () => {
   const {
-    activeModule, canManage,accessInfo,
+    activeModule,
     setActiveModule,
     openCreateLineup,
     currentUser,
@@ -80,9 +79,8 @@ export const MobileBottomNav: React.FC = () => {
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'resources', label: 'Files & Resources', icon: FolderOpen },
   ];
-  if(canManage) moreItems.push({id:'admin',label:'Admin Panel',icon:ShieldCheck});
 
-  const isMoreActive = ['rehearsals', 'tasks', 'announcements', 'resources','admin'].includes(activeModule);
+  const isMoreActive = ['rehearsals', 'tasks', 'announcements', 'resources'].includes(activeModule);
 
   const renderTabButton = (tab: { id: AppModule; label: string; icon: React.FC<{ className?: string }> }) => {
     const Icon = tab.icon;
@@ -124,7 +122,7 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <>
       {/* Quick Action Popup for Center + Button */}
-      {canManage && isQuickAddOpen && (
+      {isQuickAddOpen && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 md:hidden animate-fade-in"
           onClick={() => setIsQuickAddOpen(false)}
@@ -171,7 +169,7 @@ export const MobileBottomNav: React.FC = () => {
           onClick={() => setIsMoreMenuOpen(false)}
         >
           <div
-            className="bg-[#211C17] rounded-t-3xl max-h-[90dvh] overflow-y-auto p-5 pb-24 shadow-modal border-t border-[#393027] text-[#FFF5E6] animate-slide-up"
+            className="bg-[#211C17] rounded-t-3xl p-5 pb-24 shadow-modal border-t border-[#393027] text-[#FFF5E6] animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#393027]">
@@ -237,7 +235,7 @@ export const MobileBottomNav: React.FC = () => {
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span className="text-xs font-bold truncate">{item.label}{item.id==='admin' && !!accessInfo?.pending && ' · '+accessInfo.pending}</span>
+                    <span className="text-xs font-bold truncate">{item.label}</span>
                   </button>
                 );
               })}
@@ -266,7 +264,7 @@ export const MobileBottomNav: React.FC = () => {
             setIsMoreMenuOpen(false);
             setIsQuickAddOpen((prev) => !prev);
           }}
-          hidden={!canManage} aria-label="Create a Lineup"
+          aria-label="Create a Lineup"
           title="Create a Lineup"
           className={`w-11 h-11 rounded-full -mt-3.5 shrink-0 flex items-center justify-center bg-gradient-to-br from-[#FFC85C] via-[#E5AF45] to-[#D69F35] text-[#100E0B] border-2 border-[#100E0B] shadow-[0_6px_18px_rgba(229,175,69,0.45)] transition-transform duration-200 active:scale-90 cursor-pointer ${
             isQuickAddOpen ? 'rotate-45' : 'hover:scale-105'
@@ -303,7 +301,7 @@ export const MobileBottomNav: React.FC = () => {
                 isMoreActive || isMoreMenuOpen ? 'font-black text-[#FFC85C]' : 'font-medium'
               }`}
             >
-              More{canManage && !!accessInfo?.pending && ' •'}
+              More
             </span>
             {(isMoreActive || isMoreMenuOpen) && (
               <div className="w-4 h-0.5 bg-gradient-to-r from-[#E5AF45] to-[#FFC85C] rounded-full mt-0.5 shadow-[0_0_8px_rgba(229,175,69,0.5)]" />

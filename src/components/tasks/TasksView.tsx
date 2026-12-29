@@ -17,7 +17,6 @@ import { TaskModal } from './TaskModal';
 
 export const TasksView: React.FC = () => {
   const { tasks, saveTask, deleteTask, toggleTaskStatus, members } = useWorship();
-  const { canManage } = useWorship();
 
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedAssignee, setSelectedAssignee] = useState<string>('ALL');
@@ -71,7 +70,7 @@ export const TasksView: React.FC = () => {
         </div>
 
         <button
-          hidden={!canManage} onClick={() => setIsAdding(true)}
+          onClick={() => setIsAdding(true)}
           className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all shrink-0 self-start sm:self-auto active:scale-95 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -128,7 +127,7 @@ export const TasksView: React.FC = () => {
               : 'Try clearing your filter or selecting "ALL" status.'}
           </p>
           <button
-            hidden={!canManage} onClick={() => setIsAdding(true)}
+            onClick={() => setIsAdding(true)}
             className="mt-4 px-4 py-2.5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -148,7 +147,7 @@ export const TasksView: React.FC = () => {
               <div className="flex items-start gap-3.5 flex-1 min-w-0">
                 {/* Quick Status Toggle Checkbox */}
                 <button
-                  disabled={!canManage} onClick={() => toggleTaskStatus(task.id)}
+                  onClick={() => toggleTaskStatus(task.id)}
                   className={`mt-0.5 w-6 h-6 rounded-xl border-2 flex items-center justify-center transition-all shrink-0 ${
                     task.status === 'Completed'
                       ? 'bg-[#79BB8B] border-[#79BB8B] text-[#100E0B]'
@@ -192,14 +191,14 @@ export const TasksView: React.FC = () => {
               {/* Actions */}
               <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
                 <button
-                  hidden={!canManage} onClick={() => setEditingTask(task)}
+                  onClick={() => setEditingTask(task)}
                   className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C]"
                   title="Edit Task"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
                 </button>
                 <button
-                  hidden={!canManage} onClick={() => {
+                  onClick={() => {
                     if (window.confirm(`Delete task "${task.title}"?`)) {
                       deleteTask(task.id);
                     }

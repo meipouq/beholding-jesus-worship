@@ -1,4 +1,3 @@
-import { PasswordForm } from './AccountForms';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
@@ -18,7 +17,8 @@ import {
   X
 } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
-import { account, AuthService } from '../../services/auth';
+import { AuthService } from '../../services/auth';
+import { StorageService } from '../../services/storage';
 import { TeamMember } from '../../types';
 import {
   MINISTRY_ROLE_OPTIONS,
@@ -35,12 +35,8 @@ interface BeforeInstallPromptEvent extends Event {
 export const AuthGatewayView: React.FC = () => {
   const { loginUser, registerUser } = useWorship();
 
-  const [registration,setRegistration]=useState(false);
-  useEffect(()=>{
-    account<{registration:boolean}>('settings',{},false).then(r=>setRegistration(r.registration)).catch(()=>setRegistration(false));
-  },[]);
   // Mode: 'landing' (mockup visual) | 'login' | 'register'
-  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'register' | 'recover'>('landing');
+  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'register'>('landing');
 
   // PWA Install state
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -67,7 +63,17 @@ export const AuthGatewayView: React.FC = () => {
   const [regSuccess, setRegSuccess] = useState<string | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<{ checking: boolean; available?: boolean; message?: string }>({ checking: false });
 
+  // Known local members for quick-select
+  const [availableMembers, setAvailableMembers] = useState<TeamMember[]>([]);
+
   useEffect(() => {
+    try {
+      const mems = StorageService.getMembers();
+      setAvailableMembers(mems);
+    } catch (e) {
+      console.warn('Failed to load local members:', e);
+    }
+
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
@@ -235,7 +241,7 @@ export const AuthGatewayView: React.FC = () => {
                 </button>
 
                 {/* Register Button */}
-                <button hidden={!registration}
+                <button
                   type="button"
                   onClick={() => setViewMode('register')}
                   className="w-full py-3.5 px-6 rounded-full bg-[#211C17] hover:bg-[#29231C] active:scale-[0.98] text-[#FFF5E6] border border-[#393027] hover:border-[#E5AF45]/40 font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-sm transition-all mt-2.5 cursor-pointer group"
@@ -301,8 +307,6 @@ export const AuthGatewayView: React.FC = () => {
         {/* ============================================================ */}
         {/* VIEW MODE: LOGIN */}
         {/* ============================================================ */}
-        {viewMode === 'recover' && <div className="relative my-auto p-7"><PasswordForm initial={loginUsername} close={()=>{setLoginPassword('');setLoginError(null);setViewMode('login')}}/></div>}
-
         {viewMode === 'login' && (
           <div className="flex-1 flex flex-col justify-between relative z-10 px-6 pt-6 pb-6 animate-slide-up">
             <div>
@@ -335,9 +339,6 @@ export const AuthGatewayView: React.FC = () => {
                 </div>
               </div>
 
-              <p className="mb-4 rounded-xl bg-[#302619] px-4 py-3 text-xs leading-relaxed text-[#e2cfad]">
-                First sign-in after the upgrade? Use <strong>Forgot password?</strong> to set a password for your existing username.
-              </p>
               {/* Login Form */}
               <form onSubmit={handleLoginSubmit} className="space-y-3.5 mt-2">
                 {loginError && (
@@ -390,7 +391,6 @@ export const AuthGatewayView: React.FC = () => {
                   </div>
                 </div>
 
-                <button type="button" className="text-[#efbc61] text-sm font-semibold py-2" onClick={()=>setViewMode('recover')}>Forgot password?</button>
                 <button
                   type="submit"
                   disabled={loginLoading || !loginUsername.trim() || !loginPassword.trim()}
@@ -409,7 +409,7 @@ export const AuthGatewayView: React.FC = () => {
             </div>
 
             {/* Bottom Switch Link */}
-            <div hidden={!registration} className="text-center pt-4">
+            <div className="text-center pt-4">
               <p className="text-xs text-[#B8ADA0]">
                 Don't have an account yet?{' '}
                 <button
@@ -586,7 +586,7 @@ export const AuthGatewayView: React.FC = () => {
                         required
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="min 12 chars"
+                        placeholder="min 6 chars"
                         className="w-full text-xs pl-8 pr-2 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
                       />
                     </div>
@@ -623,7 +623,7 @@ export const AuthGatewayView: React.FC = () => {
                     <span>Passwords do not match. Please ensure both fields are identical.</span>
                   </p>
                 )}
-                {regConfirmPassword && regPassword === regConfirmPassword && regPassword.length >= 12 && (
+                {regConfirmPassword && regPassword === regConfirmPassword && regPassword.length >= 6 && (
                   <p className="text-[11px] text-[#79BB8B] font-semibold flex items-center gap-1.5 mt-0.5 px-1 animate-fade-in">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#79BB8B]" />
                     <span>Passwords match</span>

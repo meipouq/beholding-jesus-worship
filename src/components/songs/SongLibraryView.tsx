@@ -35,7 +35,6 @@ export const SongLibraryView: React.FC = () => {
     playVideo,
     openChords
   } = useWorship();
-  const { canManage } = useWorship();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -147,7 +146,7 @@ export const SongLibraryView: React.FC = () => {
             <span>Chords & Transposer</span>
           </button>
           <button
-            hidden={!canManage} onClick={(e) => {
+            onClick={(e) => {
               e.stopPropagation();
               setEditingSong(song);
               setOpenMenuSongId(null);
@@ -159,7 +158,7 @@ export const SongLibraryView: React.FC = () => {
           </button>
           <div className="my-1 border-t border-[#393027]" />
           <button
-            hidden={!canManage} onClick={(e) => {
+            onClick={(e) => {
               e.stopPropagation();
               setOpenMenuSongId(null);
               if (window.confirm(`Are you sure you want to delete "${song.title}" from the song library?`)) {
@@ -237,7 +236,7 @@ export const SongLibraryView: React.FC = () => {
             </button>
 
             <button
-              hidden={!canManage} onClick={() => setSongToAddToLineup(song)}
+              onClick={() => setSongToAddToLineup(song)}
               className="flex-1 py-1.5 px-2 rounded-xl bg-[#211C17] hover:bg-[#29231C] border border-[#E5AF45]/60 hover:border-[#E5AF45] text-[#FFF5E6] flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer group/btn min-w-0"
               title="Add to Lineup"
             >
@@ -314,7 +313,7 @@ export const SongLibraryView: React.FC = () => {
             </button>
 
             <button
-              hidden={!canManage} onClick={() => setSongToAddToLineup(song)}
+              onClick={() => setSongToAddToLineup(song)}
               className="px-3 py-1.5 rounded-full bg-[#181510] hover:bg-[#211C17] border border-[#E5AF45]/70 hover:border-[#E5AF45] text-[#FFF5E6] flex items-center gap-1.5 active:scale-95 transition-all shadow-xs cursor-pointer group/btn"
               title="Add to Lineup"
             >
@@ -371,7 +370,7 @@ export const SongLibraryView: React.FC = () => {
       {/* Action Buttons: Categories & + Add Song */}
       <div className="grid grid-cols-2 gap-3 pt-0.5">
         <button
-          hidden={!canManage} onClick={() => setIsManagingCats(true)}
+          onClick={() => setIsManagingCats(true)}
           className="py-3 px-4 rounded-full bg-[#181510] hover:bg-[#211C17] text-[#FFF5E6] text-xs sm:text-sm font-bold border border-[#E5AF45]/60 hover:border-[#E5AF45] shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer group"
         >
           <Tag className="w-4 h-4 text-[#E5AF45]" />
@@ -379,7 +378,7 @@ export const SongLibraryView: React.FC = () => {
         </button>
 
         <button
-          hidden={!canManage} onClick={() => setIsAddingSong(true)}
+          onClick={() => setIsAddingSong(true)}
           className="py-3 px-4 rounded-full bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] hover:from-[#FFD57E] hover:to-[#E5AF45] text-[#100E0B] text-xs sm:text-sm font-black shadow-[0_4px_16px_rgba(229,175,69,0.28)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
         >
           <Plus className="w-4 h-4 text-[#100E0B] stroke-[2.5]" />
@@ -504,7 +503,7 @@ export const SongLibraryView: React.FC = () => {
             Start building your worship team's central repertoire! Add your church's praise & worship songs with lyrics, chords, original keys, vocal keys, and YouTube references.
           </p>
           <button
-            hidden={!canManage} onClick={() => setIsAddingSong(true)}
+            onClick={() => setIsAddingSong(true)}
             className="mt-5 flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-md transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 text-[#100E0B]" />

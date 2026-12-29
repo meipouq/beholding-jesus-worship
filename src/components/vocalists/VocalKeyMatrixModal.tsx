@@ -14,7 +14,6 @@ interface VocalKeyMatrixModalProps {
 
 export const VocalKeyMatrixModal: React.FC<VocalKeyMatrixModalProps> = ({ vocalist, onClose }) => {
   const { songs, updateVocalKey } = useWorship();
-  const { canManage } = useWorship();
   const [search, setSearch] = useState('');
 
   const filteredSongs = songs.filter(s => 
@@ -98,7 +97,7 @@ export const VocalKeyMatrixModal: React.FC<VocalKeyMatrixModalProps> = ({ vocali
 
                 <div className="flex items-center gap-2 shrink-0">
                   <select
-                    disabled={!canManage} value={assignedKey}
+                    value={assignedKey}
                     onChange={(e) => updateVocalKey(song.id, vocalist.id, e.target.value)}
                     className={`text-xs font-bold py-1.5 px-2.5 rounded-xl border focus:outline-none focus:border-[#E5AF45] transition-all ${
                       isCustom
@@ -116,7 +115,7 @@ export const VocalKeyMatrixModal: React.FC<VocalKeyMatrixModalProps> = ({ vocali
 
                   {assignedKey && (
                     <button
-                      hidden={!canManage} onClick={() => updateVocalKey(song.id, vocalist.id, '')}
+                      onClick={() => updateVocalKey(song.id, vocalist.id, '')}
                       className="p-1 rounded text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C]"
                       title="Reset to default original key"
                     >

@@ -39,6 +39,11 @@ const TABLE_COLUMNS: Record<string, string[]> = {
     'id', 'title', 'content', 'attachments', 'author_id', 'author_name',
     'author_avatar', 'is_pinned', 'is_important', 'status', 'event_date', 'event_time', 'created_at', 'updated_at'
   ],
+  church_members_auth: [
+    'id', 'username', 'name', 'email', 'role', 'role_title', 'avatar',
+    'bio', 'salt', 'password_hash', 'failed_attempts', 'lockout_until',
+    'created_at', 'updated_at'
+  ],
   push_subscriptions: [
     'id', 'user_id', 'endpoint', 'p256dh', 'auth', 'user_agent', 'platform', 'created_at', 'updated_at'
   ],
@@ -117,11 +122,7 @@ export function sanitizeRecordForSupabase(table: string, record: any): any {
 }
 
 export function getSupabase(): SupabaseClient | null {
-  // Never send a signed-in session to a URL restored from device storage.
-  const config = {
-    url: import.meta.env.VITE_SUPABASE_URL?.trim(),
-    key: import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-  };
+  const config = StorageService.getSupabaseConfig();
   if (!config.url || !config.key) {
     return null;
   }
@@ -247,9 +248,16 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
     ]);
 
     // Live sync: whether array is empty (due to deletions) or populated, update local storage!
+    // Never restore members that were permanently deleted locally; retry cloud delete if any linger
     if (!memErr && Array.isArray(members)) {
-      StorageService.setMembers(members);
-      totalPulled += members.length;
+      const deletedIds = new Set(StorageService.getDeletedMemberIds());
+      const staleDeleted = members.filter((m: any) => deletedIds.has(m.id));
+      for (const stale of staleDeleted) {
+        deleteTeamMemberPermanently(stale.id, stale.email).catch(console.warn);
+      }
+      const cleanMembers = members.filter((m: any) => !deletedIds.has(m.id));
+      StorageService.setMembers(cleanMembers);
+      totalPulled += cleanMembers.length;
     }
     if (!catErr && Array.isArray(categories) && categories.length > 0) {
       StorageService.setCategories(categories);
@@ -351,8 +359,36 @@ export async function deleteRecordFromSupabase(table: string, id: string): Promi
   }
 }
 
-// Registered accounts are protected by a foreign key and managed via the admin service.
-export async function deleteTeamMemberPermanently(id:string) {
-  const result=await getSupabase()?.from('team_members').delete().eq('id',id).select('id');
-  return {success:!!result?.data?.length};
+// Permanently delete a team member from Supabase by clearing FK references first, then deleting from team_members & auth
+export async function deleteTeamMemberPermanently(id: string, email?: string): Promise<{ success: boolean; error?: any }> {
+  const client = getSupabase();
+  if (!client) return { success: false, error: 'Supabase client not available' };
+
+  try {
+    // 1. Detach foreign keys that might otherwise block DELETE with Postgres 23503
+    await Promise.all([
+      client.from('service_lineups').update({ worship_leader_id: null }).eq('worship_leader_id', id),
+      client.from('tasks').update({ assigned_to_id: null }).eq('assigned_to_id', id),
+      client.from('announcements').update({ author_id: null }).eq('author_id', id),
+      client.from('vocalist_song_keys').delete().eq('vocalist_id', id),
+    ]);
+
+    // 2. Delete from team_members
+    const { error: memDelErr } = await client.from('team_members').delete().eq('id', id);
+    if (memDelErr) {
+      console.warn('Permanent delete from team_members failed:', memDelErr);
+      return { success: false, error: memDelErr };
+    }
+
+    // 3. Delete matching auth account(s) so removed member isn't resurrected on login
+    await client.from('church_members_auth').delete().eq('id', id);
+    if (email) {
+      await client.from('church_members_auth').delete().ilike('email', email);
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.warn('Permanent member deletion failed:', err);
+    return { success: false, error: err };
+  }
 }

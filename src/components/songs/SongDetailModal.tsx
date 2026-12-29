@@ -30,7 +30,6 @@ export const SongDetailModal: React.FC<SongDetailModalProps> = ({
   onAddToLineup
 }) => {
   const { playVideo, openChords, members } = useWorship();
-  const { canManage } = useWorship();
 
   if (!song) return null;
 
@@ -76,14 +75,14 @@ export const SongDetailModal: React.FC<SongDetailModalProps> = ({
 
           <div className="flex items-center gap-1.5">
             <button
-              hidden={!canManage} onClick={() => onEdit(song)}
+              onClick={() => onEdit(song)}
               className="p-2 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C] transition-colors"
               title="Edit Song"
             >
               <Edit className="w-4 h-4" />
             </button>
             <button
-              hidden={!canManage} onClick={handleDelete}
+              onClick={handleDelete}
               className="p-2 rounded-xl text-[#B8ADA0] hover:text-[#E57373] hover:bg-red-950/30 transition-colors"
               title="Delete Song"
             >
@@ -121,7 +120,7 @@ export const SongDetailModal: React.FC<SongDetailModalProps> = ({
             </button>
 
             <button
-              hidden={!canManage} onClick={() => onAddToLineup(song)}
+              onClick={() => onAddToLineup(song)}
               className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-[#29231C] hover:bg-[#393027] text-[#FFF5E6] text-xs font-bold transition-all border border-[#393027] col-span-2 sm:col-span-1 shadow-sm"
             >
               <PlusCircle className="w-3.5 h-3.5 text-[#E5AF45]" />

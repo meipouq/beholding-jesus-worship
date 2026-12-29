@@ -38,7 +38,6 @@ export const LineupsListView: React.FC = () => {
     completeLineup,
     currentUser
   } = useWorship();
-  const { canManage } = useWorship();
 
   const [isBuilding, setIsBuilding] = useState(false);
 
@@ -53,7 +52,7 @@ export const LineupsListView: React.FC = () => {
   const [sharingLineup, setSharingLineup] = useState<ServiceLineup | null>(null);
 
   // If in builder mode, render LineupBuilderView (100% PRESERVED)
-  if (canManage && isBuilding) {
+  if (isBuilding) {
     return (
       <LineupBuilderView
         lineupId={activeLineupId}
@@ -63,7 +62,6 @@ export const LineupsListView: React.FC = () => {
   }
 
   const filteredLineups = lineups.filter(l => {
-    if (!canManage && l.status === 'draft') return false;
     if (selectedStatus === 'ALL') return true;
     const computed = getLineupLifecycleStatus(l);
     if (selectedStatus === 'upcoming') {
@@ -119,7 +117,7 @@ export const LineupsListView: React.FC = () => {
         </div>
 
         <button
-          hidden={!canManage} onClick={handleCreateNew}
+          onClick={handleCreateNew}
           className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all self-start sm:self-auto active:scale-95 cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -160,7 +158,7 @@ export const LineupsListView: React.FC = () => {
           Completed History ({completedCount})
         </button>
         <button
-          hidden={!canManage} onClick={() => setSelectedStatus('draft')}
+          onClick={() => setSelectedStatus('draft')}
           className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
             selectedStatus === 'draft'
               ? 'bg-gradient-to-r from-[#E5AF45] to-[#D69F35] text-[#100E0B] font-black shadow-[0_2px_10px_rgba(229,175,69,0.25)]'
@@ -194,7 +192,7 @@ export const LineupsListView: React.FC = () => {
             Create and organize worship sets with songs, assigned vocalists, song categories, custom vocal keys, and YouTube references.
           </p>
           <button
-            hidden={!canManage} onClick={handleCreateNew}
+            onClick={handleCreateNew}
             className="mt-5 flex items-center gap-2 px-6 py-3 rounded-full bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold shadow-soft transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -260,7 +258,7 @@ export const LineupsListView: React.FC = () => {
                         <Printer className="w-4 h-4" />
                       </button>
                       <button
-                        hidden={!canManage} onClick={() => {
+                        onClick={() => {
                           const dup = duplicateLineup(lineup.id);
                           alert(`Lineup duplicated as "${dup.title}"`);
                         }}
@@ -270,7 +268,7 @@ export const LineupsListView: React.FC = () => {
                         <Copy className="w-4 h-4" />
                       </button>
                       <button
-                        hidden={!canManage} onClick={() => {
+                        onClick={() => {
                           if (window.confirm(`Delete lineup "${lineup.title}"?`)) {
                             deleteLineup(lineup.id);
                           }
@@ -330,11 +328,11 @@ export const LineupsListView: React.FC = () => {
                 </div>
 
                 {/* Bottom Action Strip: Edit / Cancel / Re-publish */}
-                <div hidden={!canManage} className="mt-5 pt-3 border-t border-[#393027] flex items-center justify-between gap-2 flex-wrap">
+                <div className="mt-5 pt-3 border-t border-[#393027] flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
                     {lineup.status === 'cancelled' ? (
                       <button
-                        hidden={!canManage} onClick={() => publishLineup(lineup.id)}
+                        onClick={() => publishLineup(lineup.id)}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-[#79BB8B] bg-[#79BB8B]/15 hover:bg-[#79BB8B]/25 border border-[#79BB8B]/30 transition-colors cursor-pointer"
                         title="Re-activate service lineup"
                       >
@@ -343,7 +341,7 @@ export const LineupsListView: React.FC = () => {
                       </button>
                     ) : (
                       <button
-                        hidden={!canManage} onClick={() => {
+                        onClick={() => {
                           if (window.confirm(`Cancel service "${lineup.title}"? The next upcoming service will automatically become primary.`)) {
                             cancelLineup(lineup.id);
                           }
@@ -358,7 +356,7 @@ export const LineupsListView: React.FC = () => {
 
                     {computedStatus !== 'completed' && (
                       <button
-                        hidden={!canManage} onClick={() => {
+                        onClick={() => {
                           if (window.confirm(`Mark service "${lineup.title}" as completed? It will be archived in Service History.`)) {
                             completeLineup(lineup.id);
                           }
@@ -373,7 +371,7 @@ export const LineupsListView: React.FC = () => {
                   </div>
 
                   <button
-                    hidden={!canManage} onClick={() => handleEdit(lineup.id)}
+                    onClick={() => handleEdit(lineup.id)}
                     className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold shadow-soft transition-all active:scale-95 cursor-pointer"
                   >
                     <span>Edit & Organize Lineup</span>
