@@ -11,7 +11,6 @@ export interface PushCategoryPreferences {
   lineup: boolean;
   assignment: boolean;
   rehearsal: boolean;
-  announcement: boolean;
   reminder: boolean;
 }
 
@@ -19,7 +18,6 @@ export const DEFAULT_PUSH_CATEGORIES: PushCategoryPreferences = {
   lineup: true,
   assignment: true,
   rehearsal: true,
-  announcement: true,
   reminder: true,
 };
 
@@ -272,7 +270,12 @@ export function getStoredPushPreferences(): PushCategoryPreferences {
   try {
     const raw = localStorage.getItem(PREF_STORAGE_KEY);
     if (raw) {
-      return { ...DEFAULT_PUSH_CATEGORIES, ...JSON.parse(raw) };
+      const stored = JSON.parse(raw);
+      const prefs = { ...DEFAULT_PUSH_CATEGORIES };
+      for (const key of Object.keys(prefs) as (keyof PushCategoryPreferences)[]) {
+        if (typeof stored[key] === 'boolean') prefs[key] = stored[key];
+      }
+      return prefs;
     }
   } catch (e) {
     // fallback
@@ -314,7 +317,7 @@ export interface BroadcastPushPayload {
   title: string;
   body: string;
   url?: string;
-  category?: 'lineup' | 'assignment' | 'rehearsal' | 'announcement' | 'reminder' | 'general';
+  category?: 'lineup' | 'assignment' | 'rehearsal' | 'reminder' | 'general';
   notification_id?: string;
 }
 

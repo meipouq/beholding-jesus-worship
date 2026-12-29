@@ -2,7 +2,6 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { normalizeLineup } from '../utils/lineupPublishing';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
 import { StorageService } from './storage';
-import { ServiceLineup, Announcement } from '../types';
 import { formatDisplayTime } from '../utils/timeFormat';
 
 let supabaseClient: SupabaseClient | null = null;
@@ -32,14 +31,6 @@ const TABLE_COLUMNS: Record<string, string[]> = {
   rehearsals: [
     'id', 'title', 'type', 'date', 'start_time', 'end_time', 'venue',
     'prep_notes', 'lineup_id', 'participants', 'created_by', 'created_at'
-  ],
-  tasks: [
-    'id', 'title', 'description', 'assigned_to_id', 'assigned_to_name',
-    'due_date', 'priority', 'status', 'notes', 'created_by', 'created_at', 'updated_at'
-  ],
-  announcements: [
-    'id', 'title', 'content', 'attachments', 'author_id', 'author_name',
-    'author_avatar', 'is_pinned', 'is_important', 'status', 'event_date', 'event_time', 'created_at', 'updated_at'
   ],
   worship_team_auth: [
     'id', 'username', 'name', 'email', 'role', 'role_title', 'avatar',
@@ -81,15 +72,6 @@ export function sanitizeRecordForSupabase(table: string, record: any): any {
     if (!sanitized.updated_by) sanitized.updated_by = sanitized.created_by;
     if (!sanitized.category) sanitized.category = 'Joyful';
     if (!sanitized.original_key) sanitized.original_key = 'G';
-  } else if (table === 'tasks') {
-    if (!sanitized.assigned_to_name) sanitized.assigned_to_name = 'Worship Member';
-    if (!sanitized.due_date) sanitized.due_date = new Date().toISOString().slice(0, 10);
-    if (!sanitized.created_by) sanitized.created_by = 'Worship Lead';
-  } else if (table === 'announcements') {
-    if (!sanitized.author_name) sanitized.author_name = 'Worship Ministry';
-    if (sanitized.event_time) {
-      sanitized.event_time = formatDisplayTime(sanitized.event_time) || null;
-    }
   } else if (table === 'service_lineups') {
     if (!sanitized.worship_leader_id) sanitized.worship_leader_id = null;
     if (!sanitized.worship_leader_name) sanitized.worship_leader_name = 'Worship Leader';
@@ -178,8 +160,6 @@ export async function pushAllToSupabase(): Promise<{ success: boolean; message: 
     const songs = StorageService.getSongs().map(s => sanitizeRecordForSupabase('songs', s));
     const lineups = StorageService.getLineups().map(l => sanitizeRecordForSupabase('service_lineups', l));
     const rehearsals = StorageService.getRehearsals().map(r => sanitizeRecordForSupabase('rehearsals', r));
-    const tasks = StorageService.getTasks().map(t => sanitizeRecordForSupabase('tasks', t));
-    const announcements = StorageService.getAnnouncements().map(a => sanitizeRecordForSupabase('announcements', a));
 
     if (members.length > 0) {
       const { error } = await client.from('team_members').upsert(members);
@@ -206,19 +186,9 @@ export async function pushAllToSupabase(): Promise<{ success: boolean; message: 
       if (error) console.warn('Push rehearsals warning:', error.message);
     }
 
-    if (tasks.length > 0) {
-      const { error } = await client.from('tasks').upsert(tasks);
-      if (error) console.warn('Push tasks warning:', error.message);
-    }
-
-    if (announcements.length > 0) {
-      const { error } = await client.from('announcements').upsert(announcements);
-      if (error) console.warn('Push announcements warning:', error.message);
-    }
-
     return {
       success: true,
-      message: `Successfully uploaded ${songs.length} songs, ${lineups.length} lineups, ${members.length} vocalists, and tasks to Supabase!`
+      message: `Uploaded ${songs.length} songs, ${lineups.length} lineups, ${members.length} members and ${rehearsals.length} rehearsals to Supabase.`
     };
   } catch (err: any) {
     console.error('Push to Supabase failed:', err);
@@ -243,16 +213,12 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
       { data: songs, error: songErr },
       { data: lineups, error: linErr },
       { data: rehearsals, error: rehErr },
-      { data: tasks, error: taskErr },
-      { data: announcements, error: annErr }
     ] = await Promise.all([
       client.from('team_members').select('*'),
       client.from('song_categories').select('*'),
       client.from('songs').select('*'),
       client.from('service_lineups').select('*'),
       client.from('rehearsals').select('*'),
-      client.from('tasks').select('*'),
-      client.from('announcements').select('*')
     ]);
 
     // Live sync: whether array is empty (due to deletions) or populated, update local storage!
@@ -283,15 +249,6 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
       StorageService.setRehearsals(rehearsals);
       totalPulled += rehearsals.length;
     }
-    if (!taskErr && Array.isArray(tasks)) {
-      StorageService.setTasks(tasks);
-      totalPulled += tasks.length;
-    }
-    if (!annErr && Array.isArray(announcements)) {
-      StorageService.setAnnouncements(announcements);
-      totalPulled += announcements.length;
-    }
-
     return {
       success: true,
       count: totalPulled,
@@ -345,7 +302,7 @@ async function upsertRecord(table: string, rawRecord: any): Promise<SyncResult> 
 
     // Dynamic recovery: If foreign key constraint failed (Postgres code 23503), sanitize foreign key references and retry
     if (error && error.code === '23503') {
-      const fkFields = ['worship_leader_id', 'assigned_to_id', 'author_id', 'sender_id', 'lineup_id'];
+      const fkFields = ['worship_leader_id', 'sender_id', 'lineup_id'];
       for (const fk of fkFields) {
         if (fk in sanitized) sanitized[fk] = null;
       }
@@ -394,6 +351,7 @@ export async function deleteTeamMemberPermanently(id: string, email?: string): P
     // 1. Detach foreign keys that might otherwise block DELETE with Postgres 23503
     await Promise.all([
       client.from('service_lineups').update({ worship_leader_id: null }).eq('worship_leader_id', id),
+      // Archived rows can still reference a member and block account deletion.
       client.from('tasks').update({ assigned_to_id: null }).eq('assigned_to_id', id),
       client.from('announcements').update({ author_id: null }).eq('author_id', id),
       client.from('vocalist_song_keys').delete().eq('vocalist_id', id),

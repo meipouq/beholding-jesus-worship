@@ -147,9 +147,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   });
   const activeVocalistIds = selectedVocalistIds.filter(id => validMemberIds.has(id));
 
-  const [crew, setCrew] = useState<ServiceLineup['assigned_musicians']>(existingLineup?.assigned_musicians || []);
-  const crewIds = crew.map(m => m.id);
-  const teamSize = new Set([...activeLeaderIds, ...activeVocalistIds, ...crewIds]).size;
+  const teamSize = new Set([...activeLeaderIds, ...activeVocalistIds]).size;
   const teamSummary = teamSize + (teamSize === 1 ? ' person' : ' people') + ' · Led by ' + formatLeaderNames(activeLeaderIds);
 
   // Expanded song rows
@@ -183,7 +181,6 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         setServiceDate(existingLineup.service_date);
         setServiceTime(existingLineup.service_time);
         setSelectedLeaderIds(resolveLeaderIds(existingLineup));
-        setCrew(existingLineup.assigned_musicians || []);
         setTheme(existingLineup.theme || '');
         setNotes(cleanLineupNotes(existingLineup.notes));
         setStatus(existingLineup.status);
@@ -234,7 +231,8 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       worship_leader_name: formatLeaderNames(activeLeaderIds),
       worship_leaders: worshipLeadersData,
       assigned_vocalists: assignedVocalists,
-      assigned_musicians: crew,
+      // Keep legacy assignments intact when editing an existing service.
+      assigned_musicians: existingLineup?.assigned_musicians ?? [],
       status,
       theme: theme.trim() || undefined,
       notes: notes.trim(),
@@ -321,21 +319,6 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     // Persist immediately
     const saved = getWorkingLineup(updatedSongs);
     saveLineup(saved, false);
-  };
-
-  // Preserve the stored instrument and any older assignments outside the current directory.
-  const changeCrew = (ids: string[]) => {
-    const next = ids.flatMap(id => {
-      const stored = crew.find(p => p.id === id);
-      if (stored) return [stored];
-      const member = members.find(m => m.id === id);
-      return member ? [{
-        id, name: member.name, avatar: member.avatar,
-        instrument: member.instrument || member.role_title
-      }] : [];
-    });
-    setCrew(next);
-    saveLineup(getWorkingLineup(lineupSongs, { assigned_musicians: next }), false);
   };
 
   const changeVocalists = (nextVocalistIds: string[]) => {
@@ -871,13 +854,11 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           summary={activeLeaderIds.length ? teamSummary : 'Choose a worship leader before publishing'}
         >
           <TeamPicker
-            members={members}
+            singers={singers}
             leaders={activeLeaderIds}
             vocals={activeVocalistIds}
-            crew={crewIds}
             onLeaders={changeLeaders}
             onVocals={changeVocalists}
-            onCrew={changeCrew}
           />
         </Panel>
         <Panel

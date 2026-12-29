@@ -7,8 +7,6 @@ import {
   ListMusic,
   Music2,
   Calendar,
-  CheckSquare,
-  Megaphone,
   MessageCircle,
   Settings,
   Zap
@@ -48,10 +46,6 @@ export const NotificationCenter: React.FC<{
         return <Music2 className="w-4 h-4 text-amber-600" />;
       case 'rehearsal':
         return <Calendar className="w-4 h-4 text-blue-600" />;
-      case 'task':
-        return <CheckSquare className="w-4 h-4 text-purple-600" />;
-      case 'announcement':
-        return <Megaphone className="w-4 h-4 text-rose-600" />;
       default:
         return <MessageCircle className="w-4 h-4 text-stone-600" />;
     }

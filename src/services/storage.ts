@@ -4,11 +4,8 @@ import {
   Song,
   ServiceLineup,
   Rehearsal,
-  Task,
-  Announcement,
   NotificationItem,
   TeamActivity,
-  WorshipResource
 } from '../types';
 
 import {
@@ -17,11 +14,8 @@ import {
   INITIAL_SONGS,
   INITIAL_LINEUPS,
   INITIAL_REHEARSALS,
-  INITIAL_TASKS,
-  INITIAL_ANNOUNCEMENTS,
   INITIAL_NOTIFICATIONS,
   INITIAL_ACTIVITIES,
-  INITIAL_RESOURCES
 } from '../data/initialData';
 
 const STORAGE_KEYS = {
@@ -31,18 +25,15 @@ const STORAGE_KEYS = {
   SONGS: 'bjc_worship_songs',
   LINEUPS: 'bjc_worship_lineups',
   REHEARSALS: 'bjc_worship_rehearsals',
-  TASKS: 'bjc_worship_tasks',
-  ANNOUNCEMENTS: 'bjc_worship_announcements',
   NOTIFICATIONS: 'bjc_worship_notifications',
   ACTIVITIES: 'bjc_worship_activities',
-  RESOURCES: 'bjc_worship_resources',
   SUPABASE_CONFIG: 'bjc_worship_supabase_config',
   DELETED_MEMBERS: 'bjc_worship_deleted_member_ids'
 };
 
 const CLEAN_SLATE_KEY = 'bjc_worship_clean_slate_v7';
 
-// Purge previously cached hardcoded members, tasks, announcements, messages, songs, lineups on first run
+// Purge previously cached hardcoded members, messages, songs, lineups on first run
 function initializeCleanSlate(): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -51,8 +42,6 @@ function initializeCleanSlate(): void {
         localStorage.removeItem(STORAGE_KEYS.SONGS);
         localStorage.removeItem(STORAGE_KEYS.LINEUPS);
         localStorage.removeItem(STORAGE_KEYS.REHEARSALS);
-        localStorage.removeItem(STORAGE_KEYS.TASKS);
-        localStorage.removeItem(STORAGE_KEYS.ANNOUNCEMENTS);
         localStorage.removeItem(STORAGE_KEYS.ACTIVITIES);
         localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
         // Clear any old/broken Supabase config
@@ -286,67 +275,11 @@ export const StorageService = {
     return rehearsals;
   },
 
-  // Tasks
-  getTasks(): Task[] {
-    return getItem<Task[]>(STORAGE_KEYS.TASKS, INITIAL_TASKS);
-  },
-
-  setTasks(tasks: Task[]): void {
-    setItem(STORAGE_KEYS.TASKS, tasks);
-  },
-
-  saveTask(task: Task): Task[] {
-    const tasks = this.getTasks();
-    const index = tasks.findIndex(t => t.id === task.id);
-    let updated: Task[];
-    if (index >= 0) {
-      updated = [...tasks];
-      updated[index] = task;
-    } else {
-      updated = [task, ...tasks];
-    }
-    setItem(STORAGE_KEYS.TASKS, updated);
-    return updated;
-  },
-
-  deleteTask(id: string): Task[] {
-    const tasks = this.getTasks().filter(t => t.id !== id);
-    setItem(STORAGE_KEYS.TASKS, tasks);
-    return tasks;
-  },
-
-  // Announcements
-  getAnnouncements(): Announcement[] {
-    return getItem<Announcement[]>(STORAGE_KEYS.ANNOUNCEMENTS, INITIAL_ANNOUNCEMENTS);
-  },
-
-  setAnnouncements(announcements: Announcement[]): void {
-    setItem(STORAGE_KEYS.ANNOUNCEMENTS, announcements);
-  },
-
-  saveAnnouncement(announcement: Announcement): Announcement[] {
-    const announcements = this.getAnnouncements();
-    const index = announcements.findIndex(a => a.id === announcement.id);
-    let updated: Announcement[];
-    if (index >= 0) {
-      updated = [...announcements];
-      updated[index] = announcement;
-    } else {
-      updated = [announcement, ...announcements];
-    }
-    setItem(STORAGE_KEYS.ANNOUNCEMENTS, updated);
-    return updated;
-  },
-
-  deleteAnnouncement(id: string): Announcement[] {
-    const announcements = this.getAnnouncements().filter(a => a.id !== id);
-    setItem(STORAGE_KEYS.ANNOUNCEMENTS, announcements);
-    return announcements;
-  },
-
   // Notifications
   getNotifications(): NotificationItem[] {
-    return getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
+    // Ignore cached notices for retired modules, including old backup imports.
+    return getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS)
+      .filter(n => ['lineup', 'song', 'rehearsal'].includes(n.type));
   },
 
   addNotification(notif: NotificationItem): NotificationItem[] {
@@ -369,38 +302,14 @@ export const StorageService = {
 
   // Activities
   getActivities(): TeamActivity[] {
-    return getItem<TeamActivity[]>(STORAGE_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
+    return getItem<TeamActivity[]>(STORAGE_KEYS.ACTIVITIES, INITIAL_ACTIVITIES)
+      .filter(item => !/\b(task|announcement|resource)s?\b/i.test(item.action));
   },
 
   addActivity(act: TeamActivity): TeamActivity[] {
     const acts = [act, ...this.getActivities()].slice(0, 30);
     setItem(STORAGE_KEYS.ACTIVITIES, acts);
     return acts;
-  },
-
-  // Resources
-  getResources(): WorshipResource[] {
-    return getItem<WorshipResource[]>(STORAGE_KEYS.RESOURCES, INITIAL_RESOURCES);
-  },
-
-  saveResource(res: WorshipResource): WorshipResource[] {
-    const resources = this.getResources();
-    const index = resources.findIndex(r => r.id === res.id);
-    let updated: WorshipResource[];
-    if (index >= 0) {
-      updated = [...resources];
-      updated[index] = res;
-    } else {
-      updated = [res, ...resources];
-    }
-    setItem(STORAGE_KEYS.RESOURCES, updated);
-    return updated;
-  },
-
-  deleteResource(id: string): WorshipResource[] {
-    const resources = this.getResources().filter(r => r.id !== id);
-    setItem(STORAGE_KEYS.RESOURCES, resources);
-    return resources;
   },
 
   // Supabase Configuration
@@ -445,11 +354,8 @@ export const StorageService = {
         songs: this.getSongs(),
         lineups: this.getLineups(),
         rehearsals: this.getRehearsals(),
-        tasks: this.getTasks(),
-        announcements: this.getAnnouncements(),
         notifications: this.getNotifications(),
         activities: this.getActivities(),
-        resources: this.getResources()
       }
     };
     return JSON.stringify(backup, null, 2);
@@ -465,11 +371,8 @@ export const StorageService = {
       if (Array.isArray(data.songs)) setItem(STORAGE_KEYS.SONGS, data.songs);
       if (Array.isArray(data.lineups)) setItem(STORAGE_KEYS.LINEUPS, data.lineups);
       if (Array.isArray(data.rehearsals)) setItem(STORAGE_KEYS.REHEARSALS, data.rehearsals);
-      if (Array.isArray(data.tasks)) setItem(STORAGE_KEYS.TASKS, data.tasks);
-      if (Array.isArray(data.announcements)) setItem(STORAGE_KEYS.ANNOUNCEMENTS, data.announcements);
       if (Array.isArray(data.notifications)) setItem(STORAGE_KEYS.NOTIFICATIONS, data.notifications);
       if (Array.isArray(data.activities)) setItem(STORAGE_KEYS.ACTIVITIES, data.activities);
-      if (Array.isArray(data.resources)) setItem(STORAGE_KEYS.RESOURCES, data.resources);
       return true;
     } catch (err) {
       console.error('Failed to import database JSON:', err);
@@ -483,10 +386,7 @@ export const StorageService = {
     setItem(STORAGE_KEYS.SONGS, INITIAL_SONGS);
     setItem(STORAGE_KEYS.LINEUPS, INITIAL_LINEUPS);
     setItem(STORAGE_KEYS.REHEARSALS, INITIAL_REHEARSALS);
-    setItem(STORAGE_KEYS.TASKS, INITIAL_TASKS);
-    setItem(STORAGE_KEYS.ANNOUNCEMENTS, INITIAL_ANNOUNCEMENTS);
     setItem(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
     setItem(STORAGE_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
-    setItem(STORAGE_KEYS.RESOURCES, INITIAL_RESOURCES);
   }
 };

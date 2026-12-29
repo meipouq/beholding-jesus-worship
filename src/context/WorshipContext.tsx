@@ -7,11 +7,8 @@ import {
   Song,
   ServiceLineup,
   Rehearsal,
-  Task,
-  Announcement,
   NotificationItem,
   TeamActivity,
-  WorshipResource
 } from '../types';
 import { StorageService } from '../services/storage';
 import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, deleteTeamMemberPermanently, getSupabase } from '../services/supabase';
@@ -27,9 +24,6 @@ export type AppModule =
   | 'vocalists'
   | 'lineups'
   | 'rehearsals'
-  | 'tasks'
-  | 'announcements'
-  | 'resources'
   | 'admin';
 
 interface WorshipContextType {
@@ -120,30 +114,12 @@ interface WorshipContextType {
   deleteRehearsal: (id: string) => void;
   updateRsvp: (rehearsalId: string, memberId: string, status: 'going' | 'maybe' | 'cant_go') => void;
 
-  // Tasks
-  tasks: Task[];
-  saveTask: (task: Task) => void;
-  deleteTask: (id: string) => void;
-  toggleTaskStatus: (id: string) => void;
-
-  // Announcements
-  announcements: Announcement[];
-  saveAnnouncement: (announcement: Announcement) => void;
-  deleteAnnouncement: (id: string) => void;
-  publishAnnouncement: (id: string) => void;
-  unpublishAnnouncement: (id: string) => void;
-
   // Notifications & Activity
   notifications: NotificationItem[];
   unreadNotifCount: number;
   markNotifRead: (id: string) => void;
   markAllNotifsRead: () => void;
   activities: TeamActivity[];
-
-  // Resources
-  resources: WorshipResource[];
-  saveResource: (resource: WorshipResource) => void;
-  deleteResource: (id: string) => void;
 }
 
 const WorshipContext = createContext<WorshipContextType | undefined>(undefined);
@@ -190,11 +166,8 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setShouldOpenLineupBuilder(false);
   };
   const [rehearsals, setRehearsals] = useState<Rehearsal[]>(StorageService.getRehearsals());
-  const [tasks, setTasks] = useState<Task[]>(StorageService.getTasks());
-  const [announcements, setAnnouncements] = useState<Announcement[]>(StorageService.getAnnouncements());
   const [notifications, setNotifications] = useState<NotificationItem[]>(StorageService.getNotifications());
   const [activities, setActivities] = useState<TeamActivity[]>(StorageService.getActivities());
-  const [resources, setResources] = useState<WorshipResource[]>(StorageService.getResources());
 
   const unreadNotifCount = notifications.filter(n => !n.is_read).length;
 
@@ -254,8 +227,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setLineups(syncedLineups);
           if (isAuthenticated) receivePublications(syncedLineups);
           setRehearsals(StorageService.getRehearsals());
-          setTasks(StorageService.getTasks());
-          setAnnouncements(StorageService.getAnnouncements());
         }
       }).catch((err) => {
         console.warn('Supabase sync note:', err);
@@ -271,12 +242,11 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     let channel: any = null;
     if (client) {
       try {
-        channel = client
-          .channel('worship-team-realtime')
-          .on('postgres_changes', { event: '*', schema: 'public' }, () => {
-            syncAll(true);
-          })
-          .subscribe();
+        channel = client.channel('worship-team-realtime');
+        for (const table of ['team_members', 'song_categories', 'songs', 'service_lineups', 'rehearsals']) {
+          channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => syncAll(true));
+        }
+        channel.subscribe();
       } catch (e) {
         console.warn('Realtime subscription error:', e);
       }
@@ -380,8 +350,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSongs(StorageService.getSongs());
         setLineups(StorageService.getLineups());
         setRehearsals(StorageService.getRehearsals());
-        setTasks(StorageService.getTasks());
-        setAnnouncements(StorageService.getAnnouncements());
       }).catch(console.warn);
     }
     return res;
@@ -414,8 +382,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSongs(StorageService.getSongs());
         setLineups(StorageService.getLineups());
         setRehearsals(StorageService.getRehearsals());
-        setTasks(StorageService.getTasks());
-        setAnnouncements(StorageService.getAnnouncements());
       }).catch(console.warn);
     }
     return res;
@@ -733,6 +699,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...original,
       id: `lineup-${Date.now()}`,
       notes: cleanLineupNotes(original.notes),
+      assigned_musicians: [],
       title: `${original.title} (Copy)`,
       status: 'draft',
       created_by: currentUser.name,
@@ -880,141 +847,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     saveRehearsal(updatedRehearsal);
   };
 
-  // Tasks
-  const saveTask = (task: Task) => {
-    const isNew = !tasks.some(t => t.id === task.id);
-    const updatedTask: Task = {
-      ...task,
-      updated_at: new Date().toISOString()
-    };
-    if (isNew) {
-      updatedTask.created_by = currentUser.name;
-      updatedTask.created_at = new Date().toISOString();
-    }
-    const updated = StorageService.saveTask(updatedTask);
-    setTasks(updated);
-    logActivity(isNew ? 'created new task' : 'updated task', task.title);
-    syncRecordToSupabase('tasks', updatedTask);
-
-    if (isNew && task.assigned_to_id !== currentUser.id) {
-      const notif: NotificationItem = {
-        actor_id: currentUser.id,
-        id: `notif-${Date.now()}`,
-        title: 'Task Assigned to You',
-        message: `${currentUser.name} assigned you: ${task.title}. Due ${task.due_date}.`,
-        type: 'task',
-        link_module: 'tasks',
-        is_read: false,
-        created_at: 'Just now'
-      };
-      setNotifications(StorageService.addNotification(notif));
-    }
-  };
-
-  const deleteTask = (id: string) => {
-    const updated = StorageService.deleteTask(id);
-    setTasks(updated);
-    deleteRecordFromSupabase('tasks', id);
-  };
-
-  const toggleTaskStatus = (id: string) => {
-    const task = tasks.find(t => t.id === id);
-    if (!task) return;
-    const nextStatus: Record<string, Task['status']> = {
-      'Pending': 'In Progress',
-      'In Progress': 'Completed',
-      'Completed': 'Pending'
-    };
-    const updatedTask: Task = {
-      ...task,
-      status: nextStatus[task.status] || 'Pending',
-      updated_at: new Date().toISOString()
-    };
-    if (updatedTask.status === 'Completed') {
-      confetti({ particleCount: 50, spread: 50, origin: { y: 0.8 } });
-    }
-    saveTask(updatedTask);
-  };
-
-  // Announcements
-  const saveAnnouncement = (ann: Announcement) => {
-    const isNew = !announcements.some(a => a.id === ann.id);
-    const updatedAnn: Announcement = {
-      ...ann,
-      author_id: ann.author_id || currentUser.id,
-      author_name: ann.author_name || currentUser.name,
-      author_avatar: ann.author_avatar || currentUser.avatar
-    };
-    const updated = StorageService.saveAnnouncement(updatedAnn);
-    setAnnouncements(updated);
-    logActivity(isNew ? 'published announcement' : 'updated announcement', ann.title);
-    syncRecordToSupabase('announcements', updatedAnn);
-
-    if (isNew) {
-      const notif: NotificationItem = {
-        actor_id: currentUser.id,
-        id: `notif-${Date.now()}`,
-        title: ann.is_important ? 'Important Announcement' : 'New Announcement',
-        message: `${ann.title} - posted by ${currentUser.name}`,
-        type: 'announcement',
-        link_module: 'announcements',
-        is_read: false,
-        created_at: 'Just now'
-      };
-      setNotifications(StorageService.addNotification(notif));
-
-      if (updatedAnn.status === 'published') {
-        dispatchPushBroadcast({
-          title: ann.is_important ? 'Important Announcement' : 'New Announcement',
-          body: `${ann.title} - posted by ${currentUser.name}`,
-          url: '/?module=announcements',
-          category: 'announcement'
-        });
-      }
-    }
-  };
-
-  const deleteAnnouncement = (id: string) => {
-    const updated = StorageService.deleteAnnouncement(id);
-    setAnnouncements(updated);
-    deleteRecordFromSupabase('announcements', id);
-  };
-
-  const publishAnnouncement = (id: string) => {
-    const target = announcements.find(a => a.id === id);
-    if (!target) return;
-    const updatedAnn: Announcement = {
-      ...target,
-      status: 'published',
-      updated_at: new Date().toISOString()
-    };
-    const updated = StorageService.saveAnnouncement(updatedAnn);
-    setAnnouncements(updated);
-    logActivity('published announcement', updatedAnn.title);
-    syncRecordToSupabase('announcements', updatedAnn);
-
-    dispatchPushBroadcast({
-      title: updatedAnn.is_important ? 'Important Announcement' : 'New Announcement',
-      body: `${updatedAnn.title} - posted by ${currentUser.name}`,
-      url: '/?module=announcements',
-      category: 'announcement'
-    });
-  };
-
-  const unpublishAnnouncement = (id: string) => {
-    const target = announcements.find(a => a.id === id);
-    if (!target) return;
-    const updatedAnn: Announcement = {
-      ...target,
-      status: 'draft',
-      updated_at: new Date().toISOString()
-    };
-    const updated = StorageService.saveAnnouncement(updatedAnn);
-    setAnnouncements(updated);
-    logActivity('unpublished announcement', updatedAnn.title);
-    syncRecordToSupabase('announcements', updatedAnn);
-  };
-
   // Notifications
   const markNotifRead = (id: string) => {
     const updated = StorageService.markNotificationRead(id);
@@ -1026,21 +858,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setNotifications(updated);
   };
 
-  // Resources
-  const saveResource = (res: WorshipResource) => {
-    const updatedResource = {
-      ...res,
-      uploaded_by: res.uploaded_by || currentUser.name
-    };
-    const updated = StorageService.saveResource(updatedResource);
-    setResources(updated);
-  };
-
-  const deleteResource = (id: string) => {
-    const updated = StorageService.deleteResource(id);
-    setResources(updated);
-  };
-
   if (typeof window !== 'undefined') {
     (window as any).__worshipContext = {
       lineups,
@@ -1048,10 +865,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       cancelLineup,
       publishLineup,
       completeLineup,
-      saveAnnouncement,
-      publishAnnouncement,
-      unpublishAnnouncement,
-      deleteAnnouncement
     };
   }
 
@@ -1117,23 +930,11 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveRehearsal,
         deleteRehearsal,
         updateRsvp,
-        tasks,
-        saveTask,
-        deleteTask,
-        toggleTaskStatus,
-        announcements,
-        saveAnnouncement,
-        deleteAnnouncement,
-        publishAnnouncement,
-        unpublishAnnouncement,
         notifications,
         unreadNotifCount,
         markNotifRead,
         markAllNotifsRead,
         activities,
-        resources,
-        saveResource,
-        deleteResource
       }}
     >
       {children}

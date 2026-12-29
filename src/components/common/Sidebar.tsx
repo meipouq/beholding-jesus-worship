@@ -6,9 +6,6 @@ import {
   Users,
   ListMusic,
   Calendar,
-  CheckSquare,
-  Megaphone,
-  FolderOpen,
   UserCheck,
   ShieldCheck,
   LogIn
@@ -33,9 +30,6 @@ export const Sidebar: React.FC = () => {
     { id: 'lineups', label: 'Service Lineups', icon: ListMusic },
     { id: 'vocalists', label: 'Members & Team', icon: Users },
     { id: 'rehearsals', label: 'Rehearsals & Events', icon: Calendar },
-    { id: 'tasks', label: 'Tasks & Duties', icon: CheckSquare },
-    { id: 'announcements', label: 'Announcements', icon: Megaphone },
-    { id: 'resources', label: 'Files & Resources', icon: FolderOpen },
     ...(isAdmin ? [{ id: 'admin' as AppModule, label: 'Admin Panel', icon: ShieldCheck, adminOnly: true }] : []),
   ];
 

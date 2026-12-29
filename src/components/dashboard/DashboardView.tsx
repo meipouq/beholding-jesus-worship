@@ -4,12 +4,10 @@ import {
   Music2,
   Users,
   Calendar,
-  CheckSquare,
   Play,
   ArrowRight,
   PlusCircle,
   ListMusic,
-  FileText,
   Clock,
   Sparkles,
   ChevronRight,
@@ -17,7 +15,6 @@ import {
   CheckCircle2,
   Plus,
   CalendarPlus,
-  Megaphone,
   History,
   AlertCircle,
   Eye,
@@ -31,7 +28,6 @@ import { LineupShareModal } from '../lineups/LineupShareModal';
 import { FullLineupCard } from './FullLineupCard';
 import { UpcomingServicesList } from './UpcomingServicesList';
 import { ServiceHistorySection } from './ServiceHistorySection';
-import { AnnouncementModal } from '../announcements/AnnouncementModal';
 import {
   getSortedUpcomingLineups,
   getCompletedServiceHistory,
@@ -111,11 +107,8 @@ export const DashboardView: React.FC = () => {
     songs,
     members,
     rehearsals,
-    tasks,
     lineups,
-    announcements,
     activities,
-    saveAnnouncement,
     duplicateLineup,
     saveMember,
     setCurrentUser,
@@ -127,7 +120,6 @@ export const DashboardView: React.FC = () => {
   } = useWorship();
 
   const [sharingLineup, setSharingLineup] = useState<ServiceLineup | null>(null);
-  const [isAddingAnnouncement, setIsAddingAnnouncement] = useState(false);
   const [isPhotoPeek, setIsPhotoPeek] = useState(false);
   const [verseIdx, setVerseIdx] = useState(() => new Date().getDate() % WORSHIP_VERSES.length);
 
@@ -149,12 +141,8 @@ export const DashboardView: React.FC = () => {
   // 2. Completed services history (reverse chronological)
   const historyLineups = getCompletedServiceHistory(lineups);
 
-  // 3. User announcements (only published ones shown on dashboard)
-  const publishedAnnouncements = announcements.filter(a => !a.status || a.status === 'published');
-
   // Next upcoming rehearsal / schedule
   const nextRehearsal = rehearsals[0];
-  const pendingTasksCount = tasks.filter(t => t.status !== 'Completed').length;
   const vocalistsCount = members.filter(m => m.vocal_range !== 'Instrumentalist').length || members.length;
 
   const handleCreateLineup = () => {
@@ -483,7 +471,7 @@ export const DashboardView: React.FC = () => {
       {/* =========================================================================
           STAT CARDS ROW (Desktop Only)
          ========================================================================= */}
-      <div className="hidden md:grid md:grid-cols-4 gap-4">
+      <div className="hidden md:grid md:grid-cols-3 gap-4">
         {/* Stat 1: Total Songs */}
         <div 
           onClick={() => setActiveModule('songs')}
@@ -537,24 +525,6 @@ export const DashboardView: React.FC = () => {
             </span>
           </div>
         </div>
-
-        {/* Stat 4: Pending Tasks */}
-        <div 
-          onClick={() => setActiveModule('tasks')}
-          className="bg-[#211C17] p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#393027] shadow-soft hover:shadow-card hover:border-[#E5AF45]/40 transition-all cursor-pointer flex items-center gap-4"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center shrink-0 shadow-2xs">
-            <CheckSquare className="w-5 h-5 text-[#E5AF45]" />
-          </div>
-          <div>
-            <span className="text-[11px] font-medium text-[#B8ADA0] uppercase tracking-wider block">
-              Pending Tasks
-            </span>
-            <span className="text-2xl font-bold text-[#FFF5E6]">
-              {pendingTasksCount}
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* =========================================================================
@@ -565,7 +535,7 @@ export const DashboardView: React.FC = () => {
           <h3 className="text-xs font-bold text-[#B8ADA0] uppercase tracking-wider mb-2.5 px-1">
             Quick Access
           </h3>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               onClick={() => setActiveModule('songs')}
               className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#211C17] hover:bg-[#29231C] border border-[#393027] hover:border-[#E5AF45]/40 shadow-soft transition-all active:scale-95 cursor-pointer"
@@ -585,22 +555,12 @@ export const DashboardView: React.FC = () => {
               </div>
               <span className="text-[11px] font-bold text-[#FFF5E6]">Lineups</span>
             </button>
-
-            <button
-              onClick={() => setActiveModule('announcements')}
-              className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#211C17] hover:bg-[#29231C] border border-[#393027] hover:border-[#E5AF45]/40 shadow-soft transition-all active:scale-95 cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center transition-all mb-1.5 shadow-2xs">
-                <Megaphone className="w-4.5 h-4.5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#FFF5E6]">Announce</span>
-            </button>
           </div>
         </div>
       </div>
 
       {/* =========================================================================
-          TWO-COLUMN MAIN SECTION: Left (Lineup & History) + Right (Announcements & Events)
+          TWO-COLUMN MAIN SECTION: Left (Lineup & History) + Right (Events & Activity)
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
         {/* LEFT COLUMN: PRIMARY LINEUP, UPCOMING LIST & SERVICE HISTORY */}
@@ -659,74 +619,8 @@ export const DashboardView: React.FC = () => {
           />
         </div>
 
-        {/* RIGHT COLUMN: DYNAMIC ANNOUNCEMENTS, UPCOMING EVENTS & RECENT ACTIVITY */}
+        {/* RIGHT COLUMN: UPCOMING EVENTS & RECENT ACTIVITY */}
         <div className="col-span-1 lg:col-span-5 space-y-5 sm:space-y-6">
-          {/* =========================================================================
-              ANNOUNCEMENTS CARD (Requirement 11: Dynamic, No Hardcoded Content)
-             ========================================================================= */}
-          <div className="bg-[#211C17] rounded-3xl p-5 border border-[#393027] shadow-soft">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[#393027]">
-              <div className="flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-[#E5AF45]" />
-                <h3 className="text-sm font-bold text-[#FFF5E6]">Team Announcements</h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsAddingAnnouncement(true)}
-                  className="flex items-center gap-1 text-xs font-bold text-[#E5AF45] hover:text-[#FFC85C] bg-[#29231C] hover:bg-[#2f2f2f] px-2.5 py-1 rounded-xl border border-[#393027] transition-colors cursor-pointer"
-                  title="Add Announcement"
-                >
-                  <Plus className="w-3.5 h-3.5 text-[#E5AF45]" />
-                  <span>Add</span>
-                </button>
-                <button
-                  onClick={() => setActiveModule('announcements')}
-                  className="text-xs font-semibold text-[#B8ADA0] hover:text-[#FFF5E6] flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <span>View All</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-3.5 space-y-3">
-              {publishedAnnouncements.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#B8ADA0]">
-                  <p className="font-semibold text-[#FFF5E6]">No announcements yet.</p>
-                  <p className="text-[11px] text-[#B8ADA0] mt-0.5">
-                    Click "Add" above to create an announcement for the worship team.
-                  </p>
-                </div>
-              ) : (
-                publishedAnnouncements.slice(0, 3).map((ann) => (
-                  <div
-                    key={ann.id}
-                    onClick={() => setActiveModule('announcements')}
-                    className="p-3 rounded-2xl bg-[#181510] hover:bg-[#29231C] border border-[#393027] transition-colors cursor-pointer space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-bold text-[#FFF5E6] truncate flex-1">
-                        {ann.title}
-                      </h4>
-                      {ann.is_important && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase bg-[#E57373]/20 text-[#E57373] border border-[#E57373]/40 shrink-0">
-                          Important
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#B8ADA0] line-clamp-2 leading-relaxed">
-                      {ann.content}
-                    </p>
-                    <div className="flex items-center justify-between text-[10px] text-[#B8ADA0]/80 pt-0.5">
-                      <span>By {ann.author_name}<Verified id={ann.author_id} /></span>
-                      <span>{new Date(ann.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
           {/* Upcoming Events Card */}
           <div className="bg-[#211C17] rounded-3xl p-5 border border-[#393027] shadow-soft">
             <div className="flex items-center justify-between pb-3.5 border-b border-[#393027]">
@@ -796,13 +690,6 @@ export const DashboardView: React.FC = () => {
                 <Clock className="w-4 h-4 text-[#E5AF45]" />
                 <h3 className="text-sm font-bold text-[#FFF5E6]">Recent Activity</h3>
               </div>
-              <button
-                onClick={() => setActiveModule('announcements')}
-                className="text-xs font-semibold text-[#B8ADA0] hover:text-[#FFF5E6] flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>View All</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
             </div>
 
             <div className="mt-3.5 space-y-3">
@@ -837,7 +724,7 @@ export const DashboardView: React.FC = () => {
       {/* =========================================================================
           DESKTOP BOTTOM QUICK ACCESS TOOLBAR
          ========================================================================= */}
-      <div className="hidden md:grid grid-cols-6 gap-3.5 pt-2">
+      <div className="hidden md:grid grid-cols-4 gap-3.5 pt-2">
         <button
           onClick={() => setActiveModule('songs')}
           className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
@@ -869,22 +756,6 @@ export const DashboardView: React.FC = () => {
           <Users className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
           <span className="text-xs font-bold tracking-tight">Team Directory</span>
         </button>
-
-        <button
-          onClick={() => setActiveModule('tasks')}
-          className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
-        >
-          <CheckSquare className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Tasks & Duties</span>
-        </button>
-
-        <button
-          onClick={() => setActiveModule('announcements')}
-          className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
-        >
-          <FileText className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Announcements</span>
-        </button>
       </div>
 
       {/* Share / Save as Photo Modal */}
@@ -892,18 +763,6 @@ export const DashboardView: React.FC = () => {
         <LineupShareModal
           lineup={sharingLineup}
           onClose={() => setSharingLineup(null)}
-        />
-      )}
-
-      {/* Add Announcement Modal */}
-      {isAddingAnnouncement && (
-        <AnnouncementModal
-          announcement={null}
-          onClose={() => setIsAddingAnnouncement(false)}
-          onSave={(saved) => {
-            saveAnnouncement(saved);
-            setIsAddingAnnouncement(false);
-          }}
         />
       )}
     </div>

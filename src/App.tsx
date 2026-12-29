@@ -13,9 +13,6 @@ import { SongLibraryView } from './components/songs/SongLibraryView';
 import { VocalistsView } from './components/vocalists/VocalistsView';
 import { LineupsListView } from './components/lineups/LineupsListView';
 import { RehearsalsView } from './components/rehearsals/RehearsalsView';
-import { TasksView } from './components/tasks/TasksView';
-import { AnnouncementsView } from './components/announcements/AnnouncementsView';
-import { ResourcesView } from './components/resources/ResourcesView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
 
 const MainLayout: React.FC = () => {
@@ -33,12 +30,6 @@ const MainLayout: React.FC = () => {
         return <LineupsListView />;
       case 'rehearsals':
         return <RehearsalsView />;
-      case 'tasks':
-        return <TasksView />;
-      case 'announcements':
-        return <AnnouncementsView />;
-      case 'resources':
-        return <ResourcesView />;
       case 'admin':
         return <AdminDashboardView />;
       default:

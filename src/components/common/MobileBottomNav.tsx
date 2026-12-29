@@ -6,9 +6,6 @@ import {
   Calendar,
   MoreHorizontal,
   Users,
-  CheckSquare,
-  Megaphone,
-  FolderOpen,
   X,
   ListMusic,
   UserCheck,
@@ -78,13 +75,10 @@ export const MobileBottomNav: React.FC = () => {
   // Calendar moved inside More drawer on phone (+ Admin Panel when user is Admin)
   const moreItems: Array<{ id: AppModule; label: string; icon: React.FC<{ className?: string }> }> = [
     { id: 'rehearsals', label: 'Calendar', icon: Calendar },
-    { id: 'tasks', label: 'Tasks & Duties', icon: CheckSquare },
-    { id: 'announcements', label: 'Announcements', icon: Megaphone },
-    { id: 'resources', label: 'Files & Resources', icon: FolderOpen },
     ...(isAdmin ? [{ id: 'admin' as AppModule, label: 'Admin Panel', icon: ShieldCheck }] : []),
   ];
 
-  const isMoreActive = ['rehearsals', 'tasks', 'announcements', 'resources', 'admin'].includes(activeModule);
+  const isMoreActive = moreItems.some(item => item.id === activeModule);
 
   const renderTabButton = (tab: { id: AppModule; label: string; icon: React.FC<{ className?: string }> }) => {
     const Icon = tab.icon;
@@ -223,7 +217,7 @@ export const MobileBottomNav: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className={isAdmin ? "grid grid-cols-2 gap-2.5 pt-1" : "grid gap-2.5 pt-1"}>
               {moreItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeModule === item.id;

@@ -398,25 +398,12 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
               <label className="p-3 sm:p-3.5 flex items-center justify-between cursor-pointer hover:bg-[#29231C] transition-colors">
                 <div className="pr-3">
                   <p className="text-xs font-bold text-[#FFF5E6]">Rehearsals & Events</p>
-                  <p className="text-[11px] text-[#B8ADA0]">Schedule adjustments and venue announcements</p>
+                  <p className="text-[11px] text-[#B8ADA0]">Schedule and venue changes</p>
                 </div>
                 <input
                   type="checkbox"
                   checked={preferences.rehearsal}
                   onChange={() => toggleCategory('rehearsal')}
-                  className="w-4 h-4 text-[#E5AF45] rounded-sm focus:ring-[#E5AF45] accent-[#E5AF45] cursor-pointer"
-                />
-              </label>
-
-              <label className="p-3 sm:p-3.5 flex items-center justify-between cursor-pointer hover:bg-[#29231C] transition-colors">
-                <div className="pr-3">
-                  <p className="text-xs font-bold text-[#FFF5E6]">Team Announcements</p>
-                  <p className="text-[11px] text-[#B8ADA0]">Ministry bulletins and team notices</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={preferences.announcement}
-                  onChange={() => toggleCategory('announcement')}
                   className="w-4 h-4 text-[#E5AF45] rounded-sm focus:ring-[#E5AF45] accent-[#E5AF45] cursor-pointer"
                 />
               </label>

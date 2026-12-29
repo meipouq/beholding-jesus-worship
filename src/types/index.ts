@@ -124,44 +124,6 @@ export interface Rehearsal {
   created_at: string;
 }
 
-export interface Task {
-  id: string;
-  title: string;
-  description: string;
-  assigned_to_id: string;
-  assigned_to_name: string;
-  due_date: string;
-  priority: 'High' | 'Medium' | 'Low';
-  status: 'Pending' | 'In Progress' | 'Completed';
-  notes?: string;
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface AnnouncementAttachment {
-  name: string;
-  url: string;
-  type: string;
-}
-
-export interface Announcement {
-  id: string;
-  title: string;
-  content: string;
-  attachments?: AnnouncementAttachment[];
-  author_id: string;
-  author_name: string;
-  author_avatar: string;
-  is_pinned: boolean;
-  is_important: boolean;
-  status?: 'draft' | 'published';
-  event_date?: string;
-  event_time?: string;
-  created_at: string;
-  updated_at?: string;
-}
-
 export interface ChatAttachment {
   url: string;
   name: string;
@@ -203,7 +165,7 @@ export interface NotificationItem {
   id: string;
   title: string;
   message: string;
-  type: 'lineup' | 'song' | 'rehearsal' | 'task' | 'announcement';
+  type: 'lineup' | 'song' | 'rehearsal';
   link_module?: string;
   is_read: boolean;
   created_at: string;
@@ -217,16 +179,4 @@ export interface TeamActivity {
   action: string;
   timestamp: string;
   target?: string;
-}
-
-export interface WorshipResource {
-  id: string;
-  title: string;
-  category: 'Chord Charts' | 'Vocal Guide' | 'Audio Track' | 'Stage Plot' | 'Policy / Guidelines';
-  file_url: string;
-  file_type: string;
-  file_size: string;
-  notes?: string;
-  uploaded_by: string;
-  created_at: string;
 }

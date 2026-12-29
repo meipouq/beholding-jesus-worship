@@ -9,7 +9,6 @@
 .plan-fixed,
 .plan-section h2 button,
 .plan-group-toggle,
-.plan-people button,
 .plan-tools,
 .plan-add,
 .plan-bottom > div,
@@ -120,14 +119,12 @@
 }
 .plan-inputs,
 .plan-pair,
-.plan-groups,
-.plan-people {
+.plan-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
-.plan-pair,
-.plan-people {
+.plan-pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .plan-inputs {
@@ -202,39 +199,6 @@
   font-size: 12px;
   flex: none;
 }
-.plan-stack {
-  display: flex;
-  margin-left: 8px;
-}
-.plan-face {
-  flex: none;
-  position: relative;
-  border-radius: 50%;
-  overflow: hidden;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  background: #473720;
-  color: #ffda93;
-  font-size: 11px;
-  border: 2px solid #201b14;
-}
-.plan-face img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.plan-face img[hidden] {
-  display: none;
-}
-.plan-stack .plan-face {
-  margin-left: -8px;
-  height: 27px;
-  width: 27px;
-}
 .plan-choices,
 .plan-edit {
   border-top: 1px solid var(--edge);
@@ -264,52 +228,9 @@
   gap: 7px;
   min-height: 40px;
 }
-.plan-people {
-  gap: 8px;
-}
-.plan-people button {
-  text-align: left;
-  padding: 10px;
-  gap: 8px;
-  border: 1px solid #493b2d;
-  border-radius: 12px;
-  background: #191510;
-  font-weight: 600;
-  font-size: 13px;
-}
-.plan-people button[aria-pressed='true'] {
-  border-color: var(--honey);
-  background: #392a16;
-  color: #ffda8c;
-}
-.plan-people button > svg {
-  flex: none;
-  margin-left: auto;
-  width: 17px;
-}
 .plan-section button:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.plan-people small {
-  font-size: 11px;
-  margin: 0;
-}
-.plan-people .plan-free {
-  color: #94d5a6;
-}
-.plan-people .plan-away {
-  color: #ffad93;
-}
-.plan-people .plan-free:before,
-.plan-people .plan-away:before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 5px;
-  border-radius: 50%;
-  background: currentColor;
 }
 .plan-add button,
 .plan-bottom button {
@@ -432,14 +353,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .plan-people button {
-    padding: 8px;
-    gap: 4px;
-    align-items: start;
-  }
-  .plan-people button .plan-face {
-    display: none;
-  }
   .plan-choices {
     padding: 8px;
   }
@@ -461,15 +374,8 @@
   }
 }
 @media (max-width: 365px) {
-  .plan-stack,
   .plan-bottom svg {
     display: none;
-  }
-  .plan-people {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .plan-people button .plan-face {
-    display: grid;
   }
   .plan-song-row > button svg {
     display: none;
