@@ -123,8 +123,6 @@ export const DashboardView: React.FC = () => {
     setActiveModule,
     setActiveLineupId,
     openCreateLineup,
-    playVideo,
-    openChords,
     currentUser
   } = useWorship();
 
@@ -430,37 +428,11 @@ export const DashboardView: React.FC = () => {
         {primaryLineup ? (
           <div className="space-y-4">
             {/* Primary Upcoming / Ongoing Service (Card 1 with Countdown) */}
-            <FullLineupCard
-              lineup={primaryLineup}
-              songs={songs}
-              members={members}
-              cardPosition="primary"
-              showCountdown={true}
-              onViewLineup={(lineupId) => {
-                setActiveLineupId(lineupId);
-                setActiveModule('lineups');
-              }}
-              onShareLineup={(l) => setSharingLineup(l)}
-              onPlayVideo={playVideo}
-              onOpenChords={openChords}
-            />
+            <FullLineupCard lineup={primaryLineup} now={currentTime} primary onShare={setSharingLineup} />
 
             {/* Second Upcoming Service (Card 2 without duplicate countdown) */}
             {secondaryLineup && (
-              <FullLineupCard
-                lineup={secondaryLineup}
-                songs={songs}
-                members={members}
-                cardPosition="secondary"
-                showCountdown={false}
-                onViewLineup={(lineupId) => {
-                  setActiveLineupId(lineupId);
-                  setActiveModule('lineups');
-                }}
-                onShareLineup={(l) => setSharingLineup(l)}
-                onPlayVideo={playVideo}
-                onOpenChords={openChords}
-              />
+              <FullLineupCard lineup={secondaryLineup} now={currentTime} onShare={setSharingLineup} />
             )}
           </div>
         ) : (
@@ -638,37 +610,11 @@ export const DashboardView: React.FC = () => {
             {primaryLineup ? (
               <>
                 {/* 1st Position: Primary Upcoming / Ongoing Service Card */}
-                <FullLineupCard
-                  lineup={primaryLineup}
-                  songs={songs}
-                  members={members}
-                  cardPosition="primary"
-                  showCountdown={true}
-                  onViewLineup={(lineupId) => {
-                    setActiveLineupId(lineupId);
-                    setActiveModule('lineups');
-                  }}
-                  onShareLineup={(l) => setSharingLineup(l)}
-                  onPlayVideo={playVideo}
-                  onOpenChords={openChords}
-                />
+                <FullLineupCard lineup={primaryLineup} now={currentTime} primary onShare={setSharingLineup} />
 
                 {/* 2nd Position: Second-nearest Upcoming Service Card */}
                 {secondaryLineup && (
-                  <FullLineupCard
-                    lineup={secondaryLineup}
-                    songs={songs}
-                    members={members}
-                    cardPosition="secondary"
-                    showCountdown={false}
-                    onViewLineup={(lineupId) => {
-                      setActiveLineupId(lineupId);
-                      setActiveModule('lineups');
-                    }}
-                    onShareLineup={(l) => setSharingLineup(l)}
-                    onPlayVideo={playVideo}
-                    onOpenChords={openChords}
-                  />
+                  <FullLineupCard lineup={secondaryLineup} now={currentTime} onShare={setSharingLineup} />
                 )}
               </>
             ) : (

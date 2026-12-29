@@ -105,6 +105,7 @@ interface WorshipContextType {
   setActiveLineupId: (id: string | null) => void;
   shouldOpenLineupBuilder: boolean;
   openCreateLineup: () => void;
+  openEditLineup: (id: string) => void;
   clearOpenLineupBuilder: () => void;
   saveLineup: (lineup: ServiceLineup, notify?: boolean) => Promise<boolean>;
   deleteLineup: (id: string) => void;
@@ -178,8 +179,9 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeLineupId, setActiveLineupId] = useState<string | null>('lineup-1');
   const [shouldOpenLineupBuilder, setShouldOpenLineupBuilder] = useState(false);
 
-  const openCreateLineup = () => {
-    setActiveLineupId(null);
+  const openCreateLineup = () => openEditLineup(null);
+  const openEditLineup = (id: string | null) => {
+    setActiveLineupId(id);
     setShouldOpenLineupBuilder(true);
     setActiveModule('lineups');
   };
@@ -1103,6 +1105,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setActiveLineupId,
         shouldOpenLineupBuilder,
         openCreateLineup,
+        openEditLineup,
         clearOpenLineupBuilder,
         saveLineup,
         deleteLineup,
