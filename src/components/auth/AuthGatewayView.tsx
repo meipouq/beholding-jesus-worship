@@ -187,12 +187,12 @@ export const AuthGatewayView: React.FC = () => {
         setGmailChallengeToken(res.challengeToken);
         setGmailResetToken(null);
         setGmailVerifiedUsername(res.username || null);
-        setGmailMaskedHint(res.maskedEmail || 'your Gmail');
+        setGmailMaskedHint(res.maskedEmail || 'your email');
         setGmailOtpCode('');
         setGmailNewPassword('');
         setGmailConfirmPassword('');
       } else {
-        setGmailError(res.error || 'Could not send Gmail verification code.');
+        setGmailError(res.error || 'Could not send verification code to your email.');
       }
     } catch (err: any) {
       setGmailError(err.message || 'Failed to send verification code.');
@@ -256,7 +256,7 @@ export const AuthGatewayView: React.FC = () => {
         setLoginPassword('');
         setLoginError(null);
         setLoginSuccess(
-          `Password verified via Gmail and updated${res.username ? ` for @${res.username}` : ''}! Sign in below.`
+          `Password verified via email and updated${res.username ? ` for @${res.username}` : ''}! Sign in below.`
         );
         setGmailChallengeToken(null);
         setGmailResetToken(null);
@@ -648,12 +648,12 @@ export const AuthGatewayView: React.FC = () => {
                     Reset Password
                   </h2>
                   <p className="text-xs text-[#B8ADA0] font-medium">
-                    Choose Gmail 6-digit code or Full Name verification
+                    Choose Email 6-digit code or Full Name verification
                   </p>
                 </div>
               </div>
 
-              {/* Recovery Method Switcher: Gmail Code vs Full Name */}
+              {/* Recovery Method Switcher: Email Code vs Full Name */}
               <div className="flex items-center bg-[#211C17] p-1 rounded-2xl mb-3.5 border border-[#393027] gap-1">
                 <button
                   type="button"
@@ -668,7 +668,7 @@ export const AuthGatewayView: React.FC = () => {
                   }`}
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  <span>Gmail Code</span>
+                  <span>Email Code</span>
                 </button>
                 <button
                   type="button"
@@ -718,11 +718,11 @@ export const AuthGatewayView: React.FC = () => {
                     );
                   })()}
 
-                  {/* STEP 1: Enter Username or Linked Gmail */}
+                  {/* STEP 1: Enter Username or Linked Email */}
                   {!gmailChallengeToken && !gmailResetToken && (
                     <form onSubmit={handleSendGmailCode} className="space-y-3.5">
                       <div className="p-3 rounded-2xl bg-[#211C17] border border-[#E5AF45]/25 text-[11px] text-[#B8ADA0] leading-relaxed">
-                        Enter your <strong className="text-[#FFF5E6]">@username</strong> or linked <strong className="text-[#FFF5E6]">Gmail address</strong> and we'll email you a 6-digit recovery code.
+                        Enter your <strong className="text-[#FFF5E6]">@username</strong> or linked <strong className="text-[#FFF5E6]">email (Gmail, Yahoo, Outlook, etc.)</strong> and we'll send you a 6-digit recovery code.
                       </div>
 
                       {gmailError && (
@@ -734,7 +734,7 @@ export const AuthGatewayView: React.FC = () => {
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          Username or Linked Gmail *
+                          Username or Recovery Email *
                         </label>
                         <div className="relative">
                           <Mail className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -743,7 +743,7 @@ export const AuthGatewayView: React.FC = () => {
                             required
                             value={gmailIdentifier}
                             onChange={(e) => setGmailIdentifier(e.target.value.trim())}
-                            placeholder="e.g. mikoworship or yourname@gmail.com"
+                            placeholder="e.g. mikoworship or you@gmail.com / @yahoo.com"
                             className="w-full text-xs pl-10 pr-3 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
                           />
                         </div>
@@ -755,7 +755,7 @@ export const AuthGatewayView: React.FC = () => {
                         className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer"
                       >
                         <Mail className="w-4 h-4" />
-                        <span>{gmailBusy ? 'Sending 6-Digit Code...' : 'Send 6-Digit Code to Gmail'}</span>
+                        <span>{gmailBusy ? 'Sending 6-Digit Code...' : 'Send 6-Digit Code to Email'}</span>
                       </button>
                     </form>
                   )}
@@ -792,7 +792,7 @@ export const AuthGatewayView: React.FC = () => {
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          Enter 6-Digit Code from Gmail *
+                          Enter 6-Digit Code from Email *
                         </label>
                         <input
                           type="text"
@@ -1167,10 +1167,10 @@ export const AuthGatewayView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Recovery Gmail (Optional / Recommended) */}
+                {/* Recovery Email (Optional / Recommended) */}
                 <div>
                   <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                    Recovery Gmail <span className="text-[#E5AF45] font-medium">(for 6-digit password recovery)</span>
+                    Recovery Email <span className="text-[#E5AF45] font-medium">(Gmail, Yahoo, Outlook, etc.)</span>
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1178,7 +1178,7 @@ export const AuthGatewayView: React.FC = () => {
                       type="email"
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="e.g. yourname@gmail.com"
+                      placeholder="e.g. name@gmail.com or name@yahoo.com"
                       autoComplete="email"
                       className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
                     />

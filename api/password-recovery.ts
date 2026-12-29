@@ -214,7 +214,7 @@ export default async function handler(req: any, res: any) {
     if (action === 'send_code') {
       const identifier = String(body?.identifier || '').trim();
       if (!identifier) {
-        return res.status(400).json({ error: 'Please enter your @username or linked Gmail address.' });
+        return res.status(400).json({ error: 'Please enter your @username or linked email address.' });
       }
 
       const { account, recoveryEmail } = await findWorshipAccountByIdentifier(supabase, identifier);
@@ -234,7 +234,7 @@ export default async function handler(req: any, res: any) {
 
       if (!recoveryEmail) {
         return res.status(400).json({
-          error: `No personal Gmail/email is linked to @${account.username} yet. Use the "Verify Full Name" tab or ask an Admin to reset it, then link your Gmail in Account Settings.`
+          error: `No personal email (Gmail, Yahoo, etc.) is linked to @${account.username} yet. Use the "Verify Full Name" tab or ask an Admin to reset it, then link your email in Account Settings.`
         });
       }
 
@@ -548,7 +548,7 @@ export default async function handler(req: any, res: any) {
   } catch (err: any) {
     console.error('Password recovery API error:', err);
     return res.status(500).json({
-      error: err?.message || 'Failed to process Gmail verification request.'
+      error: err?.message || 'Failed to process email verification request.'
     });
   }
 }

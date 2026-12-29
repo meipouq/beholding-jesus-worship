@@ -36,7 +36,7 @@ const titles = {
   login: 'Switch account',
   register: 'Create account',
   change: 'Change password',
-  recovery_email: 'Recovery Gmail',
+  recovery_email: 'Recovery email',
   reset: 'Reset password',
 };
 type Page = keyof typeof titles;
@@ -166,11 +166,11 @@ function ProfileDialog() {
             <div className="profile-actions">
               <Action
                 icon={Mail}
-                title="Recovery Gmail"
+                title="Recovery email"
                 hint={
                   AuthService.isRealRecoveryEmail(currentUser.email)
                     ? currentUser.email
-                    : 'Link Gmail for 6-digit password recovery'
+                    : 'Link Gmail, Yahoo, or any email for recovery'
                 }
                 disabled={busy}
                 onClick={() => go('recovery_email')}
@@ -379,20 +379,20 @@ function AccountForm({
     try {
       if (recoveryOnly) {
         const res = await updateRecoveryEmail(email);
-        if (res.success) go('profile', 'Recovery Gmail linked (' + res.email + ').');
-        else setError(res.error || 'Could not save recovery Gmail.');
+        if (res.success) go('profile', 'Recovery email linked (' + res.email + ').');
+        else setError(res.error || 'Could not save recovery email.');
       } else if (gmailStep1) {
         const res = await requestGmailResetCode(username);
         if (res.success && res.challengeToken) {
           setChallengeToken(res.challengeToken);
           setResetToken('');
           setVerifiedUsername(res.username || '');
-          setMaskedEmail(res.maskedEmail || 'your Gmail');
+          setMaskedEmail(res.maskedEmail || 'your email');
           setOtp('');
           setPassword('');
           setConfirm('');
         } else {
-          setError(res.error || 'Could not send Gmail verification code.');
+          setError(res.error || 'Could not send verification code to your email.');
         }
       } else if (gmailStep2) {
         const res = await verifyGmailOtpOnly({
@@ -415,7 +415,7 @@ function AccountForm({
         if (res.success) {
           const clean = (res.username || verifiedUsername || username).trim().toLowerCase().replace(/^@/, '');
           if (!clean.includes('@')) setSwitchUsername(clean);
-          go('login', 'Password verified via Gmail and updated! Sign in with your new password.');
+          go('login', 'Password verified via email and updated! Sign in with your new password.');
         } else {
           setError(res.error || 'Verification session expired. Please request a new code.');
         }
@@ -464,7 +464,7 @@ function AccountForm({
               setError('');
             }}
           >
-            <Mail /> Gmail code
+            <Mail /> Email code
           </button>
           <button
             type="button"
@@ -493,7 +493,7 @@ function AccountForm({
       )}
       <p>
         {recoveryOnly ? (
-          'Link your personal Gmail address so you can receive a 6-digit recovery code anytime you forget your password.'
+          'Link your personal email (Gmail, Yahoo, Outlook, etc.) so you can receive a 6-digit recovery code anytime you forget your password.'
         ) : login ? (
           isAuthenticated ? (
             <>
@@ -505,7 +505,7 @@ function AccountForm({
             'Enter your worship team account details.'
           )
         ) : gmailStep1 ? (
-          'Enter your @username or linked Gmail address to receive a 6-digit recovery code.'
+          'Enter your @username or linked email (Gmail, Yahoo, etc.) to receive a 6-digit recovery code.'
         ) : gmailStep2 ? (
           <>
             We sent a 6-digit code to <strong>{maskedEmail}</strong>. Verify it below to unlock password reset.{' '}
@@ -536,12 +536,12 @@ function AccountForm({
       <fieldset disabled={busy}>
         {recoveryOnly && (
           <Field
-            label="Personal Gmail address"
+            label="Recovery email (Gmail, Yahoo, etc.)"
             value={email}
             onChange={(v) => setEmail(v.trim())}
             icon={Mail}
             autoComplete="email"
-            placeholder="yourname@gmail.com"
+            placeholder="name@gmail.com or name@yahoo.com"
           />
         )}
         {(registering || nameReset) && (
@@ -557,11 +557,11 @@ function AccountForm({
         {(login || registering || nameReset || gmailStep1) && (
           <div>
             <Field
-              label={gmailStep1 ? 'Username or Gmail' : 'Username'}
+              label={gmailStep1 ? 'Username or recovery email' : 'Username'}
               icon={gmailStep1 ? Mail : AtSign}
               value={username}
               autoComplete="username"
-              placeholder={gmailStep1 ? 'e.g. mikoworship or you@gmail.com' : 'Enter username'}
+              placeholder={gmailStep1 ? 'e.g. mikoworship or you@yahoo.com' : 'Enter username'}
               onChange={(value) => {
                 const next = gmailStep1
                   ? value.trim()
@@ -581,19 +581,19 @@ function AccountForm({
         )}
         {registering && (
           <Field
-            label="Recovery Gmail (optional)"
+            label="Recovery email (optional)"
             required={false}
             value={email}
             onChange={(v) => setEmail(v.trim())}
             icon={Mail}
             autoComplete="email"
-            placeholder="yourname@gmail.com"
+            placeholder="name@gmail.com or name@yahoo.com"
           />
         )}
         {gmailStep2 && (
           <div className="profile-otp">
             <Field
-              label="6-digit code from Gmail"
+              label="6-digit code from email"
               icon={Mail}
               value={otp}
               autoComplete="one-time-code"
@@ -684,7 +684,7 @@ function AccountForm({
           {busy
             ? 'Please wait…'
             : recoveryOnly
-              ? 'Save recovery Gmail'
+              ? 'Save recovery email'
               : gmailStep1
                 ? 'Send 6-digit code'
                 : gmailStep2

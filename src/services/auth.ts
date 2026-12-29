@@ -278,7 +278,7 @@ export class AuthService {
     }
 
     if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
-      return { success: false, error: 'Please enter a valid Gmail / email address.' };
+      return { success: false, error: 'Please enter a valid email address (Gmail, Yahoo, Outlook, etc.).' };
     }
 
     const check = await this.checkUsernameAvailable(username);
@@ -1126,13 +1126,13 @@ export class AuthService {
     if (!this.isRealRecoveryEmail(cleanEmail)) {
       return {
         success: false,
-        error: 'Please enter a valid personal Gmail or email address (not @beholdingjesus.org).'
+        error: 'Please enter a valid personal email address such as Gmail or Yahoo (not @beholdingjesus.org).'
       };
     }
 
     const client = getSupabase();
     if (!client) {
-      return { success: false, error: 'Database is offline. Reconnect to save your recovery Gmail.' };
+      return { success: false, error: 'Database is offline. Reconnect to save your recovery email.' };
     }
 
     try {
@@ -1159,7 +1159,7 @@ export class AuthService {
 
       return { success: true, email: cleanEmail };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Failed to save recovery Gmail.' };
+      return { success: false, error: err.message || 'Failed to save recovery email.' };
     }
   }
 
@@ -1173,7 +1173,7 @@ export class AuthService {
   }> {
     const clean = identifier.trim();
     if (!clean) {
-      return { success: false, error: 'Please enter your @username or linked Gmail address.' };
+      return { success: false, error: 'Please enter your @username or linked email address.' };
     }
 
     try {
@@ -1209,7 +1209,7 @@ export class AuthService {
     } catch (err: any) {
       return {
         success: false,
-        error: err?.message || 'Network error while sending Gmail verification code.'
+        error: err?.message || 'Network error while sending verification code to your email.'
       };
     }
   }
@@ -1220,7 +1220,7 @@ export class AuthService {
     otp: string;
   }): Promise<{ success: boolean; resetToken?: string; username?: string; error?: string }> {
     if (!params.otp || !/^\d{6}$/.test(params.otp.trim())) {
-      return { success: false, error: 'Please enter the 6-digit code from your Gmail.' };
+      return { success: false, error: 'Please enter the 6-digit code from your email.' };
     }
 
     try {
