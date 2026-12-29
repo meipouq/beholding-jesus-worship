@@ -1,3 +1,4 @@
+import { Verified } from '../common/RoleIdentity';
 import React, { useState, useEffect } from 'react';
 import {
   Bell,
@@ -149,7 +150,7 @@ export const NotificationCenter: React.FC<{
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-semibold text-[#FFF5E6] truncate">
-                    {notif.title}
+                    {notif.title}<Verified id={notif.actor_id} />
                   </h4>
                   <span className="text-[10px] text-[#B8ADA0] shrink-0">
                     {notif.created_at}

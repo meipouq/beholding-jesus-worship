@@ -1,3 +1,4 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState } from 'react';
 import { Search, Bell, ChevronDown, UserCircle2, X } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
@@ -182,20 +183,22 @@ export const Header: React.FC = () => {
             className="flex items-center gap-2.5 py-1.5 pl-1.5 pr-3 sm:pr-3.5 rounded-2xl bg-[#211C17] hover:bg-[#29231C] border border-[#393027] hover:border-[#E5AF45]/60 shadow-2xs transition-all duration-200 active:scale-[0.98] group cursor-pointer"
             title="Account Portal • Log In / Switch Account"
           >
-            <div className="w-8 h-8 rounded-xl bg-[#181510] border border-[#393027] flex items-center justify-center text-xs font-black tracking-wider shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/40 group-hover:ring-[#E5AF45] transition-all">
-              <img
-                src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
-                alt={currentUser.name}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
-                }}
-              />
-            </div>
+            <AvatarFrame id={currentUser.id}>
+              <div className="w-8 h-8 rounded-xl bg-[#181510] border border-[#393027] flex items-center justify-center text-xs font-black tracking-wider shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/40 group-hover:ring-[#E5AF45] transition-all">
+                <img
+                  src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
+                  alt={currentUser.name}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
+                  }}
+                />
+              </div>
+            </AvatarFrame>
 
             <div className="hidden sm:block text-left min-w-0 pr-0.5">
               <p className="text-xs font-extrabold text-[#FFF5E6] group-hover:text-[#FFC85C] transition-colors leading-tight truncate">
-                {currentUser.name}
+                {currentUser.name}<Verified id={currentUser.id} />
               </p>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#79BB8B] shadow-[0_0_6px_rgba(120,184,135,0.7)] animate-pulse inline-block" />

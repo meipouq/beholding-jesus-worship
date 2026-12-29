@@ -1,0 +1,113 @@
+.role-gold {
+  --metal: #ffca60;
+  --halo: #ffb52e70;
+}
+.role-blue {
+  --metal: #70b8ff;
+  --halo: #388aff80;
+}
+.role-check {
+  display: inline-flex;
+  vertical-align: -0.2em;
+  margin-left: 0.32em;
+}
+.role-check svg,
+.team-access .role-check svg:not(.team-hills) {
+  width: 1.24em;
+  height: 1.24em;
+  fill: var(--metal);
+  color: #1e1810;
+  stroke-width: 2.4;
+}
+.role-frame {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 10px var(--halo);
+}
+.role-frame > :first-child {
+  border-radius: 50%;
+  box-shadow: none;
+}
+.role-frame::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  z-index: -1;
+  background: conic-gradient(
+    var(--metal),
+    #fff 10%,
+    var(--metal) 18%,
+    #95702d 44%,
+    var(--metal) 55%,
+    #fff 63%,
+    var(--metal) 74%,
+    #bc8431
+  );
+}
+.role-frame.role-blue::before {
+  background: linear-gradient(130deg, #bceaff, var(--metal), #3065ef);
+}
+.role-pin {
+  position: absolute;
+  bottom: -3px;
+  right: -4px;
+  background: var(--metal);
+  border: 1.5px solid #1b1612;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.role-pin svg,
+.team-access .role-pin svg:not(.team-hills) {
+  width: 11px;
+  height: 11px;
+  color: #201708;
+  stroke-width: 2.5;
+}
+.role-frame.role-gold::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 8%;
+  width: 10px;
+  height: 10px;
+  background: #fff5c8;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .role-frame.role-gold::before {
+    animation: role-shine 8s linear infinite;
+  }
+  .role-frame.role-gold::after {
+    animation: role-star 3s ease-in-out infinite alternate;
+  }
+  .role-frame.role-blue {
+    animation: role-breathe 2.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes role-shine {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes role-breathe {
+  to {
+    box-shadow: 0 0 4px var(--halo);
+  }
+}
+@keyframes role-star {
+  to {
+    opacity: 0.25;
+    transform: scale(0.55);
+  }
+}
+@container (max-width:348px) {
+  .team-person .role-frame {
+    display: none;
+  }
+}

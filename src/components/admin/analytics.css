@@ -1,0 +1,243 @@
+.team-switch,
+.insight-range div {
+  display: flex;
+  gap: 4px;
+  background: #191511;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.team-switch {
+  margin-bottom: 16px;
+}
+.team-switch button,
+.insight-range button {
+  font-size: 13px;
+  border-radius: 10px;
+  min-height: 42px;
+  flex: 1;
+  padding: 0 12px;
+  color: var(--muted);
+}
+.team-switch [aria-pressed='true'],
+.insight-range [aria-pressed='true'] {
+  color: var(--accent);
+  background: #382b1b;
+  box-shadow: inset 0 0 0 1px #594225;
+}
+.insights {
+  display: grid;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.insight-range,
+.insight-group,
+.insight-entry,
+.insight-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.insight-range {
+  justify-content: space-between;
+}
+.insight-range strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.insight-range button {
+  white-space: nowrap;
+  min-height: 34px;
+}
+.insight-metrics,
+.insight-panels {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.insight-panels {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.insights article {
+  background: linear-gradient(145deg, #231e18, #191613);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+  min-width: 0;
+}
+.insights h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.insights p,
+.insights small {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+  line-height: 1.55;
+}
+.insight-metrics article {
+  font-size: 13px;
+  font-weight: 500;
+}
+.insight-metrics strong {
+  display: block;
+  font-size: 32px;
+  line-height: 1.45;
+  letter-spacing: -0.035em;
+}
+.insight-metrics svg {
+  margin-bottom: 10px;
+}
+.insight-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 166px;
+  margin-top: 12px;
+  background: repeating-linear-gradient(to top, transparent 0 40px, #ffffff0c 40px 41px);
+}
+.insight-chart button {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: var(--muted);
+  font-size: 11px;
+  padding-bottom: 6px;
+  border-radius: 8px;
+}
+.insight-chart i {
+  width: 68%;
+  max-width: 46px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(#ffda8c, #b4752e);
+}
+.insight-chart b {
+  color: #fff3dc;
+  font-size: 13px;
+}
+.insight-chart button[aria-pressed='true'],
+.insight-chart button:hover {
+  background: #453621;
+  color: var(--accent);
+}
+.insight-distribution {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 10px;
+  margin: 22px 0 14px;
+  background: var(--line);
+}
+.insight-group {
+  padding: 6px 0;
+  font-size: 13px;
+}
+.insight-group i {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+}
+.insight-group b {
+  margin-left: auto;
+}
+.insight-entry {
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.insight-entry small {
+  font-weight: 400;
+}
+.insight-entry div {
+  flex: 1;
+}
+.insight-entry em {
+  color: var(--accent);
+  font-style: normal;
+}
+.insight-entry b {
+  min-width: 24px;
+  text-align: right;
+}
+.insight-entry meter {
+  width: 25%;
+  accent-color: #8dcabc;
+}
+.insight-entry meter::-webkit-meter-optimum-value {
+  background: #8dcabc;
+}
+.insight-entry meter::-webkit-meter-bar {
+  background: #453d33;
+  border: none;
+}
+.insight-scroll {
+  max-height: 332px;
+  overflow: auto;
+  margin-top: 10px;
+  padding-right: 6px;
+}
+.insight-filters {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.insight-filters input,
+.insight-filters select {
+  min-width: 0;
+  flex: 1 1 132px;
+  font-size: 13px;
+  background: #15120f;
+  border-radius: 10px;
+  border: 1px solid #514337;
+  padding: 10px 8px;
+}
+.insight-link {
+  color: var(--accent);
+  min-height: 40px;
+  font-size: 13px;
+  margin-top: 6px;
+}
+@container (max-width:800px) {
+  .insight-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .insight-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .insight-range {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .insight-range button {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .insight-filters input {
+    font-size: 16px;
+  }
+}
+@container (max-width:480px) {
+  .insights article {
+    padding: 14px;
+  }
+  .insight-metrics,
+  .insights {
+    gap: 9px;
+  }
+  .team-switch button {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .insight-chart button {
+    font-size: 10px;
+  }
+  .insight-chart {
+    gap: 1px;
+  }
+  .insight-metrics article {
+    font-size: 12px;
+  }
+}

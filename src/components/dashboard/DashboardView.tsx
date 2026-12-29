@@ -1,3 +1,4 @@
+import { Verified } from '../common/RoleIdentity';
 import React, { useState, useEffect } from 'react';
 import {
   Music2,
@@ -771,7 +772,7 @@ export const DashboardView: React.FC = () => {
                       {ann.content}
                     </p>
                     <div className="flex items-center justify-between text-[10px] text-[#B8ADA0]/80 pt-0.5">
-                      <span>By {ann.author_name}</span>
+                      <span>By {ann.author_name}<Verified id={ann.author_id} /></span>
                       <span>{new Date(ann.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
                     </div>
                   </div>
@@ -873,7 +874,7 @@ export const DashboardView: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs text-[#FFF5E6] leading-tight">
-                        <span className="font-semibold text-[#FFF5E6]">{act.action}</span>
+                        <span className="font-semibold text-[#FFF5E6]">{act.action}<Verified id={act.user_id} /></span>
                       </p>
                       <span className="text-[10px] text-[#B8ADA0] mt-0.5 block">
                         {act.timestamp}

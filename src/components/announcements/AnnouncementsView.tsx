@@ -1,3 +1,4 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState } from 'react';
 import {
   Megaphone,
@@ -266,10 +267,12 @@ export const AnnouncementsView: React.FC = () => {
                 {/* Author Footer */}
                 <div className="pt-3 border-t border-[#393027] flex items-center justify-between text-xs text-[#B8ADA0] flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-[#100E0B] text-[#E5AF45] border border-[#E5AF45]/40 flex items-center justify-center font-bold text-[10px]">
-                      {ann.author_name ? ann.author_name.split(' ').map(n => n[0]).join('').slice(0, 2) : 'BJ'}
-                    </div>
-                    <span>Created by <strong className="text-[#FFF5E6]">{ann.author_name || 'Ministry Leader'}</strong></span>
+                    <AvatarFrame id={ann.author_id}>
+                      <div className="w-6 h-6 rounded-full bg-[#100E0B] text-[#E5AF45] border border-[#E5AF45]/40 flex items-center justify-center font-bold text-[10px]">
+                        {ann.author_name ? ann.author_name.split(' ').map(n => n[0]).join('').slice(0, 2) : 'BJ'}
+                      </div>
+                    </AvatarFrame>
+                    <span>Created by <strong className="text-[#FFF5E6]">{ann.author_name || 'Ministry Leader'}<Verified id={ann.author_id} /></strong></span>
                   </div>
                   <span className="text-[11px] text-[#B8ADA0]/60">
                     Beholding Jesus Worship Team

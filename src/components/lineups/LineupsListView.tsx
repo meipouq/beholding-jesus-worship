@@ -1,3 +1,4 @@
+import { LeaderNames, SongLead } from '../common/RoleIdentity';
 import React, { useState, useEffect } from 'react';
 import {
   ListMusic,
@@ -296,7 +297,7 @@ export const LineupsListView: React.FC = () => {
                   <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-[#393027]">
                     <div className="text-xs">
                       <span className="text-[#B8ADA0] font-medium">{(lineup.worship_leaders && lineup.worship_leaders.length > 1) ? 'Worship Leaders:' : 'Worship Leader:'}</span>{' '}
-                      <strong className="text-[#FFF5E6] font-bold">{lineup.worship_leader_name || 'TBD'}</strong>
+                      <strong className="text-[#FFF5E6] font-bold"><LeaderNames lineup={lineup} fallback="TBD" /></strong>
                     </div>
                     {lineup.created_by && (
                       <span className="text-xs font-bold text-[#E5AF45] px-3 py-0.5 rounded-full bg-[#181510] border border-[#393027]">
@@ -316,7 +317,7 @@ export const LineupsListView: React.FC = () => {
                           <span className="text-[#B8ADA0] font-medium text-xs w-3">{idx + 1}</span>
                           <span className="font-bold text-[#FFF5E6] truncate">{s.title}</span>
                           <span className="text-[10px] font-semibold text-[#E5AF45] bg-[#29231C] border border-[#393027] px-2 py-0.5 rounded-full shrink-0">
-                            Lead: {s.assigned_vocalist_name || lineup.worship_leader_name || 'Leader'}
+                            Lead: <SongLead song={s} lineup={lineup} />
                           </span>
                         </div>
                         <span className="font-bold text-[#E5AF45] shrink-0 text-xs">

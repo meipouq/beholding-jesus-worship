@@ -1,3 +1,4 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Home,
@@ -188,19 +189,21 @@ export const MobileBottomNav: React.FC = () => {
             {/* Active User Account Strip inside Mobile Drawer */}
             <div className="my-3 p-3 rounded-2xl bg-[#181510] border border-[#393027] flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[#211C17] border border-[#393027] text-[#FFF5E6] flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/40">
-                  <img
-                    src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
-                    alt={currentUser.name}
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
-                    }}
-                  />
-                </div>
+                <AvatarFrame id={currentUser.id}>
+                  <div className="w-9 h-9 rounded-full bg-[#211C17] border border-[#393027] text-[#FFF5E6] flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/40">
+                    <img
+                      src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
+                      alt={currentUser.name}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
+                      }}
+                    />
+                  </div>
+                </AvatarFrame>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[#FFF5E6] truncate">
-                    {currentUser.name}
+                    {currentUser.name}<Verified id={currentUser.id} />
                   </p>
                   <p className="text-[10px] text-[#E5AF45] font-semibold truncate">
                     {currentUser.username ? `@${currentUser.username}` : currentUser.role_title}

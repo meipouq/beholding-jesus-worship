@@ -1,6 +1,8 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Shield,
+  ChartColumn,
   ShieldCheck,
   ShieldAlert,
   KeyRound,
@@ -21,6 +23,7 @@ import { useWorship } from '../../context/WorshipContext';
 import { AuthAccount, AuthService } from '../../services/auth';
 
 import { Hills } from './Hills';
+import { MinistryAnalytics } from './MinistryAnalytics';
 import './team-access.css';
 
 type AdminFilter = 'ALL' | 'ADMINS' | 'MEMBERS' | 'UNLINKED';
@@ -50,6 +53,7 @@ export const AdminDashboardView: React.FC = () => {
     appointMemberAdmin,
   } = useWorship();
 
+  const [analytics, setAnalytics] = useState(false);
   const [authAccounts, setAuthAccounts] = useState<AuthAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -322,15 +326,19 @@ export const AdminDashboardView: React.FC = () => {
           <span>
             {isSuperAdmin ? <Crown /> : <ShieldCheck />} {isSuperAdmin ? 'Super Admin' : 'Admin'}
           </span>
-          <h1>Team access</h1>
+          <h1>{analytics ? 'Ministry analytics' : 'Team access'}</h1>
           <p>
-            {isSuperAdmin
+            {analytics ? 'Explore service trends, song choices and serving balance.' : isSuperAdmin
               ? 'Manage logins, reset passwords and assign admins.'
               : 'Manage member logins and reset passwords. Only the Super Admin can change roles.'}
           </p>
         </div>
       </header>
 
+      <div className="team-switch" role="group" aria-label="Admin sections">
+        <button aria-pressed={!analytics} onClick={()=>setAnalytics(false)}><Users/> Team access</button>
+        <button aria-pressed={analytics} onClick={()=>setAnalytics(true)}><ChartColumn/> Analytics</button>
+      </div>
       {banner && (
         <div className={'team-alert ' + banner.type} role="status">
           {banner.type === 'success' ? <CheckCircle2 /> : <AlertCircle />}
@@ -341,6 +349,7 @@ export const AdminDashboardView: React.FC = () => {
         </div>
       )}
 
+      {analytics ? <MinistryAnalytics people={unifiedAccounts} accountsReady={!loading && !loadError}/> :
       <section className="team-list" aria-label="Team directory">
         <div className="team-tools">
           <h2>Directory</h2>
@@ -422,21 +431,23 @@ export const AdminDashboardView: React.FC = () => {
                 return (
                   <li className="team-grid team-row" key={item.id}>
                     <div className="team-person">
-                      <div className="team-avatar" aria-hidden="true">
-                        {item.name
-                          .trim()
-                          .split(/\s+/)
-                          .map((n) => n[0])
-                          .slice(0, 2)
-                          .join('')
-                          .toUpperCase()}
-                        {item.avatar?.includes('/') && (
-                          <img alt="" src={item.avatar} onError={(e) => (e.currentTarget.hidden = true)} />
-                        )}
-                      </div>
+                      <AvatarFrame id={item.id} role={item.role}>
+                        <div className="team-avatar" aria-hidden="true">
+                          {item.name
+                            .trim()
+                            .split(/\s+/)
+                            .map((n) => n[0])
+                            .slice(0, 2)
+                            .join('')
+                            .toUpperCase()}
+                          {item.avatar?.includes('/') && (
+                            <img alt="" src={item.avatar} onError={(e) => (e.currentTarget.hidden = true)} />
+                          )}
+                        </div>
+                      </AvatarFrame>
                       <div>
                         <h3>
-                          {item.name}
+                          {item.name}<Verified id={item.id} role={item.role} />
                           {me && <small> (you)</small>}
                         </h3>
                         <p>{item.username ? '@' + item.username : 'No username'}</p>
@@ -497,7 +508,7 @@ export const AdminDashboardView: React.FC = () => {
             </ul>
           </>
         )}
-      </section>
+      </section>}
 
       {confirmRoleTarget && (
         <TeamDialog

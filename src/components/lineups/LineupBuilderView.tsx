@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Verified } from '../common/RoleIdentity';
 import {
   Calendar,
   Clock,
@@ -929,7 +930,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                     >
                       {isSelected && <Check className="w-2.5 h-2.5 stroke-[3] text-[#E5AF45]" />}
                     </span>
-                    <span>{m.name}</span>
+                    <span>{m.name}<Verified id={m.id} /></span>
                     <span className={`text-[10px] ${isSelected ? 'text-[#100E0B]/75' : 'text-[#B8ADA0]'}`}>
                       • {m.role_title}
                     </span>
@@ -973,7 +974,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                     >
                       {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#E5AF45]" />}
                     </span>
-                    <span>{v.name}</span>
+                    <span>{v.name}<Verified id={v.id} /></span>
                     <span className={`text-[10px] ${isSelected ? 'text-[#100E0B]/75' : 'text-[#B8ADA0]'}`}>
                       • {v.vocal_range}
                     </span>

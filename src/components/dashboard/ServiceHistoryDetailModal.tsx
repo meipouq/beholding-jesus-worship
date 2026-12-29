@@ -1,3 +1,4 @@
+import { LeaderNames, SongLead, Verified } from '../common/RoleIdentity';
 import React from 'react';
 import {
   X,
@@ -88,7 +89,7 @@ export const ServiceHistoryDetailModal: React.FC<ServiceHistoryDetailModalProps>
             <div className="flex items-center gap-2">
               <Star className="w-4 h-4 text-[#E5AF45] fill-[#E5AF45]" />
               <span className="text-xs font-bold text-[#FFF5E6]">
-                {lineup.worship_leader_name}
+                <LeaderNames lineup={lineup} fallback="TBD" />
               </span>
             </div>
           </div>
@@ -105,7 +106,7 @@ export const ServiceHistoryDetailModal: React.FC<ServiceHistoryDetailModalProps>
                     key={v.id}
                     className="px-2 py-0.5 rounded-lg bg-[#29231C] border border-[#393027] text-[11px] font-semibold text-[#FFF5E6]"
                   >
-                    {v.name} {v.vocal_range ? `(${v.vocal_range})` : ''}
+                    {v.name}<Verified id={v.id} /> {v.vocal_range ? `(${v.vocal_range})` : ''}
                   </span>
                 ))
               ) : (
@@ -163,7 +164,7 @@ export const ServiceHistoryDetailModal: React.FC<ServiceHistoryDetailModalProps>
                         </span>
                       </div>
                       <p className="text-[11px] text-[#B8ADA0] truncate">
-                        <strong className="text-[#E5AF45] font-semibold">Lead: {item.assigned_vocalist_name || lineup.worship_leader_name}</strong> {item.artist ? `• ${item.artist}` : ''}
+                        <strong className="text-[#E5AF45] font-semibold">Lead: <SongLead song={item} lineup={lineup} /></strong> {item.artist ? `• ${item.artist}` : ''}
                       </p>
                     </div>
                   </div>

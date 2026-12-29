@@ -1,3 +1,4 @@
+import { LeaderNames } from '../common/RoleIdentity';
 import React from 'react';
 import { Calendar, Clock, Star, Users, ArrowRight, ListMusic, Plus } from 'lucide-react';
 import { ServiceLineup, Song } from '../../types';
@@ -108,7 +109,7 @@ export const UpcomingServicesList: React.FC<UpcomingServicesListProps> = ({
                     <div className="flex items-center gap-1">
                       <Star className="w-3.5 h-3.5 text-[#E5AF45] fill-[#E5AF45]" />
                       <span className="font-semibold text-[#FFF5E6]">
-                        Leader: {lineup.worship_leader_name}
+                        Leader: <LeaderNames lineup={lineup} fallback="TBD" />
                       </span>
                     </div>
                     <span>•</span>

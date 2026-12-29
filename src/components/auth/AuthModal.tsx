@@ -1,3 +1,4 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -294,20 +295,22 @@ export const AuthModal: React.FC = () => {
           <div className="my-3.5 p-3.5 rounded-2xl bg-[#181510] border border-[#393027] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[#211C17] border border-[#393027] text-[#FFF5E6] flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/30">
-                  <img
-                    src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
-                    alt={currentUser.name}
-                    className="w-full h-full rounded-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
-                    }}
-                  />
-                </div>
+                <AvatarFrame id={currentUser.id}>
+                  <div className="w-9 h-9 rounded-full bg-[#211C17] border border-[#393027] text-[#FFF5E6] flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/30">
+                    <img
+                      src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
+                      alt={currentUser.name}
+                      className="w-full h-full rounded-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
+                      }}
+                    />
+                  </div>
+                </AvatarFrame>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <p className="text-xs font-bold text-[#FFF5E6] truncate">
-                      {currentUser.name} {currentUser.username ? <span className="text-[#E5AF45] font-medium">(@{currentUser.username})</span> : null}
+                      {currentUser.name}<Verified id={currentUser.id} /> {currentUser.username ? <span className="text-[#E5AF45] font-medium">(@{currentUser.username})</span> : null}
                     </p>
                     {isSuperAdmin ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] text-[#100E0B]">

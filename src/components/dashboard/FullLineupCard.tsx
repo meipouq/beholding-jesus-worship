@@ -1,3 +1,4 @@
+import { LeaderNames, SongLead, Verified } from '../common/RoleIdentity';
 import React from 'react';
 import { Play, Pencil, Share2, Music2, Star, Users, Radio, CheckCircle2 } from 'lucide-react';
 import { ServiceLineup, Song, TeamMember } from '../../types';
@@ -211,7 +212,7 @@ export const FullLineupCard: React.FC<FullLineupCardProps> = ({
               <span>{(lineup.worship_leaders && lineup.worship_leaders.length > 1) ? 'LEADERS' : 'LEADER'}</span>
             </div>
             <span className="text-xs sm:text-sm font-bold text-[#FFF5E6]">
-              {lineup.worship_leader_name || leader?.name || 'Assigned Leader'}
+              <LeaderNames lineup={lineup} fallback={leader?.name || 'Assigned Leader'} />
             </span>
           </div>
 
@@ -235,7 +236,7 @@ export const FullLineupCard: React.FC<FullLineupCardProps> = ({
                   key={v.id}
                   className="px-2 py-0.5 rounded-lg bg-[#211C17] border border-[#393027] text-[10px] sm:text-[11px] font-medium text-[#FFF5E6]"
                 >
-                  {v.name} {v.vocal_range ? <span className="text-[#E5AF45]">({v.vocal_range})</span> : ''}
+                  {v.name}<Verified id={v.id} /> {v.vocal_range ? <span className="text-[#E5AF45]">({v.vocal_range})</span> : ''}
                 </span>
               ))}
             </div>
@@ -303,7 +304,7 @@ export const FullLineupCard: React.FC<FullLineupCardProps> = ({
                         </div>
                         <div className="flex items-center gap-1.5 text-xs mt-0.5 min-w-0 flex-wrap">
                           <span className="text-[11px] sm:text-xs font-bold text-[#E5AF45] truncate shrink-0">
-                            Lead: {item.assigned_vocalist_name || lineup.worship_leader_name || 'Worship Leader'}
+                            Lead: <SongLead song={item} lineup={lineup} />
                           </span>
                           {item.artist && (
                             <span className="text-[11px] text-[#B8ADA0] truncate">

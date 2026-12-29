@@ -949,6 +949,7 @@ export class AuthService {
     role: AccountRole;
     hasAnyAdmin: boolean;
     isValidWorshipMember: boolean;
+    badgeRoles?: Map<string, AccountRole>;
     username?: string;
     accountId?: string;
   }> {
@@ -980,6 +981,7 @@ export class AuthService {
       }
 
       const accounts = listed.accounts;
+      const badgeRoles = new Map(accounts.map(a => [a.id, a.role]));
       let hasAnyAdmin = accounts.some(a => a.role === 'super_admin' || a.role === 'admin');
 
       const matched = accounts.find(
@@ -1006,6 +1008,7 @@ export class AuthService {
 
         return {
           role: fallbackRole,
+          badgeRoles,
           hasAnyAdmin,
           isValidWorshipMember: true,
           username: user.username
@@ -1032,7 +1035,9 @@ export class AuthService {
         }
       }
 
+      badgeRoles.set(matched.id, resolvedRole);
       return {
+        badgeRoles,
         role: resolvedRole,
         hasAnyAdmin,
         isValidWorshipMember: true,

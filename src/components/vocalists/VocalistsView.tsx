@@ -1,3 +1,4 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState, useMemo } from 'react';
 import {
   Users,
@@ -369,34 +370,36 @@ export const VocalistsView: React.FC = () => {
                         {/* Card Top */}
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className={`w-12 h-12 rounded-2xl bg-[#100E0B] text-[#E5AF45] border flex items-center justify-center font-bold text-sm shrink-0 shadow-sm overflow-hidden ${
-                                isLeader ? 'border-[#E5AF45]/70 ring-2 ring-[#E5AF45]/15' : 'border-[#E5AF45]/40'
-                              }`}
-                            >
-                              {member.avatar && member.avatar.includes('/') ? (
-                                <img
-                                  src={member.avatar}
-                                  alt={member.name}
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                  }}
-                                />
-                              ) : (
-                                member.name
-                                  .split(' ')
-                                  .map((n) => n[0])
-                                  .join('')
-                                  .slice(0, 2)
-                                  .toUpperCase()
-                              )}
-                            </div>
+                            <AvatarFrame id={member.id}>
+                              <div
+                                className={`w-12 h-12 rounded-2xl bg-[#100E0B] text-[#E5AF45] border flex items-center justify-center font-bold text-sm shrink-0 shadow-sm overflow-hidden ${
+                                  isLeader ? 'border-[#E5AF45]/70 ring-2 ring-[#E5AF45]/15' : 'border-[#E5AF45]/40'
+                                }`}
+                              >
+                                {member.avatar && member.avatar.includes('/') ? (
+                                  <img
+                                    src={member.avatar}
+                                    alt={member.name}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      (e.target as HTMLElement).style.display = 'none';
+                                    }}
+                                  />
+                                ) : (
+                                  member.name
+                                    .split(' ')
+                                    .map((n) => n[0])
+                                    .join('')
+                                    .slice(0, 2)
+                                    .toUpperCase()
+                                )}
+                              </div>
+                            </AvatarFrame>
 
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <h3 className="text-sm font-bold text-[#FFF5E6] truncate">
-                                  {member.name}
+                                  {member.name}<Verified id={member.id} />
                                 </h3>
                                 {isCurrentUser && (
                                   <span className="px-1.5 py-0.5 rounded-md bg-[#E5AF45] text-[#100E0B] text-[9px] font-black uppercase tracking-wider shrink-0">

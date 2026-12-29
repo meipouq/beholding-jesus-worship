@@ -1,3 +1,4 @@
+import { LeaderNames } from '../common/RoleIdentity';
 import React, { useState } from 'react';
 import { History, Clock, Star, Users, ArrowRight, Music2, CheckCircle2 } from 'lucide-react';
 import { ServiceLineup, Song } from '../../types';
@@ -79,7 +80,7 @@ export const ServiceHistorySection: React.FC<ServiceHistorySectionProps> = ({
                     <div className="flex items-center gap-1">
                       <Star className="w-3.5 h-3.5 text-[#E5AF45] fill-[#E5AF45]" />
                       <span className="font-semibold text-[#FFF5E6]">
-                        {lineup.worship_leader_name}
+                        <LeaderNames lineup={lineup} fallback="TBD" />
                       </span>
                     </div>
                     <span>•</span>

@@ -199,6 +199,7 @@ export interface Conversation {
 }
 
 export interface NotificationItem {
+  actor_id?: string;
   id: string;
   title: string;
   message: string;
@@ -209,6 +210,7 @@ export interface NotificationItem {
 }
 
 export interface TeamActivity {
+  user_id?: string;
   id: string;
   user_name: string;
   user_avatar: string;

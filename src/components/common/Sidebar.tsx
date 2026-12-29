@@ -1,3 +1,4 @@
+import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React from 'react';
 import {
   LayoutDashboard,
@@ -118,20 +119,22 @@ export const Sidebar: React.FC = () => {
           title="Account Settings / Log In / Register"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[#181510] text-[#FFF5E6] font-bold text-xs flex items-center justify-center shrink-0 overflow-hidden shadow-xs border border-[#393027] ring-1 ring-[#E5AF45]/30">
-              <img
-                src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
-                alt={currentUser.name}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
-                }}
-              />
-            </div>
+            <AvatarFrame id={currentUser.id}>
+              <div className="w-8 h-8 rounded-full bg-[#181510] text-[#FFF5E6] font-bold text-xs flex items-center justify-center shrink-0 overflow-hidden shadow-xs border border-[#393027] ring-1 ring-[#E5AF45]/30">
+                <img
+                  src={currentUser.avatar && currentUser.avatar.includes('/') ? currentUser.avatar : '/images/worship_team_profile.png'}
+                  alt={currentUser.name}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = '/images/worship_team_profile.png';
+                  }}
+                />
+              </div>
+            </AvatarFrame>
             <div className="min-w-0">
               <div className="flex items-center gap-1">
                 <span className="text-xs font-bold text-[#FFF5E6] group-hover:text-[#FFC85C] transition-colors truncate leading-tight">
-                  {currentUser.name}
+                  {currentUser.name}<Verified id={currentUser.id} />
                 </span>
               </div>
               <p className="text-[10px] text-[#E5AF45] font-semibold truncate">

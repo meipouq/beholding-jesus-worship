@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
   TeamMember,
+  AccountRole,
   SongCategory,
   Song,
   ServiceLineup,
@@ -44,6 +45,7 @@ interface WorshipContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  badgeRoles: ReadonlyMap<string, AccountRole>;
   hasAnyAdmin: boolean;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
@@ -405,14 +407,19 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const [badgeRoles, setBadgeRoles] = useState<ReadonlyMap<string, AccountRole>>(new Map());
+  const roleRequest = React.useRef(0);
   const refreshAdminState = async () => {
     if (!isAuthenticated || !isOnline) return;
+    const request = ++roleRequest.current;
     const synced = await AuthService.syncUserRoleFromCloud(currentUser);
+    if (request !== roleRequest.current) return;
     if (!synced.isValidWorshipMember) {
       // Clear any leftover BJC Church App session so Worship App stays strictly separate
       logoutUser();
       return;
     }
+    if (synced.badgeRoles) setBadgeRoles(synced.badgeRoles);
     setHasAnyAdmin(synced.hasAnyAdmin);
     if (
       synced.role !== currentUser.role ||
@@ -429,10 +436,20 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const syncVisibleSession = React.useEffectEvent(() => {
+    if (!document.hidden) refreshAdminState();
+  });
+
   useEffect(() => {
-    if (isAuthenticated && isOnline) {
-      refreshAdminState();
-    }
+    if (!isAuthenticated) setBadgeRoles(new Map());
+    if (!isAuthenticated || !isOnline) return;
+    refreshAdminState();
+    const resume = () => syncVisibleSession();
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      roleRequest.current++;
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [isAuthenticated, isOnline, currentUser.id]);
 
   useEffect(() => {
@@ -504,6 +521,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const act: TeamActivity = {
       id: `act-${Date.now()}`,
       user_name: currentUser.name,
+      user_id: currentUser.id,
       user_avatar: currentUser.avatar,
       action,
       timestamp: 'Just now',
@@ -532,6 +550,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (isNew) {
       const notif: NotificationItem = {
+        actor_id: currentUser.id,
         id: `notif-${Date.now()}`,
         title: 'New Song Added',
         message: `${currentUser.name} added "${updatedSong.title}" by ${updatedSong.artist} (${updatedSong.category}).`,
@@ -643,6 +662,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (notify) {
       const notif: NotificationItem = {
+        actor_id: currentUser.id,
         id: `notif-${Date.now()}`,
         title: updatedLineup.status === 'published' ? 'Service Lineup Published!' : 'Lineup Updated',
         message: `${updatedLineup.title} for ${updatedLineup.service_date} (${updatedLineup.songs.length} songs) posted by ${currentUser.name}.`,
@@ -786,6 +806,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (isNew) {
       const notif: NotificationItem = {
+        actor_id: currentUser.id,
         id: `notif-${Date.now()}`,
         title: 'Rehearsal Scheduled',
         message: `${rehearsal.title} on ${rehearsal.date} at ${rehearsal.start_time} (${rehearsal.venue}) by ${currentUser.name}.`,
@@ -856,6 +877,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (isNew && task.assigned_to_id !== currentUser.id) {
       const notif: NotificationItem = {
+        actor_id: currentUser.id,
         id: `notif-${Date.now()}`,
         title: 'Task Assigned to You',
         message: `${currentUser.name} assigned you: ${task.title}. Due ${task.due_date}.`,
@@ -909,6 +931,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (isNew) {
       const notif: NotificationItem = {
+        actor_id: currentUser.id,
         id: `notif-${Date.now()}`,
         title: ann.is_important ? 'Important Announcement' : 'New Announcement',
         message: `${ann.title} - posted by ${currentUser.name}`,
@@ -1023,6 +1046,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isAuthenticated,
         isAdmin,
         isSuperAdmin,
+        badgeRoles,
         hasAnyAdmin,
         isOnline,
         isAuthModalOpen,
