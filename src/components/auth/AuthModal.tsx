@@ -32,6 +32,7 @@ export const AuthModal: React.FC = () => {
     currentUser,
     isAuthenticated,
     isAdmin,
+    isSuperAdmin,
     hasAnyAdmin,
     isAuthModalOpen,
     setIsAuthModalOpen,
@@ -308,12 +309,17 @@ export const AuthModal: React.FC = () => {
                     <p className="text-xs font-bold text-[#FFF5E6] truncate">
                       {currentUser.name} {currentUser.username ? <span className="text-[#E5AF45] font-medium">(@{currentUser.username})</span> : null}
                     </p>
-                    {isAdmin && (
+                    {isSuperAdmin ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] text-[#100E0B]">
+                        <Shield className="w-2.5 h-2.5" />
+                        Super Admin
+                      </span>
+                    ) : isAdmin ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40">
                         <Shield className="w-2.5 h-2.5" />
                         Admin
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <p className="text-[10px] text-[#B8ADA0] truncate">
                     {currentUser.role_title || 'Worship Team Member'} • Active

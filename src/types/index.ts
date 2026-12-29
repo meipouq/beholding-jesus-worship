@@ -1,4 +1,4 @@
-export type AccountRole = 'admin' | 'ministry_member';
+export type AccountRole = 'super_admin' | 'admin' | 'ministry_member';
 
 export interface TeamMember {
   id: string;

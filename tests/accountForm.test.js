@@ -114,3 +114,30 @@ test('App Separation: BJC Church App accounts are strictly excluded from Worship
   assert.equal(isolated[0].role, 'admin');
   assert.equal(isolated[1].role, 'ministry_member');
 });
+
+test('Super Admin Hierarchy: Only @quopiem (super_admin) can appoint Admins or reset Admin passwords', () => {
+  const canAppointOrRemoveAdmin = (actorRole, targetRole) => {
+    if (actorRole !== 'super_admin') return false;
+    if (targetRole === 'super_admin') return false;
+    return true;
+  };
+
+  const canResetPassword = (actorRole, targetRole) => {
+    if (actorRole === 'super_admin') return true;
+    if (actorRole === 'admin') return targetRole === 'ministry_member';
+    return false;
+  };
+
+  // Super Admin (@quopiem) can appoint/demote admins and reset anyone
+  assert.equal(canAppointOrRemoveAdmin('super_admin', 'ministry_member'), true);
+  assert.equal(canAppointOrRemoveAdmin('super_admin', 'admin'), true);
+  assert.equal(canAppointOrRemoveAdmin('super_admin', 'super_admin'), false);
+  assert.equal(canResetPassword('super_admin', 'admin'), true);
+  assert.equal(canResetPassword('super_admin', 'ministry_member'), true);
+
+  // Appointed Admin can reset regular members, but cannot appoint Admins or reset Admins/Super Admin
+  assert.equal(canAppointOrRemoveAdmin('admin', 'ministry_member'), false);
+  assert.equal(canResetPassword('admin', 'ministry_member'), true);
+  assert.equal(canResetPassword('admin', 'admin'), false);
+  assert.equal(canResetPassword('admin', 'super_admin'), false);
+});

@@ -33,10 +33,23 @@ const SALT_SECRET = 'bjc_salt_key_2026';
 
 let cachedDedicatedTableAvailable: boolean | null = null;
 
-function isWorshipAdminDbRole(dbRole: string | undefined | null, dedicated: boolean): boolean {
-  if (dbRole === 'worship_admin') return true;
-  if (dedicated && dbRole === 'admin') return true;
-  return false;
+function resolveWorshipAccountRole(
+  dbRole: string | undefined | null,
+  username: string | undefined | null,
+  dedicated: boolean
+): AccountRole {
+  const normUser = (username || '').trim().toLowerCase();
+  if (
+    dbRole === 'worship_super_admin' ||
+    (dedicated && dbRole === 'super_admin') ||
+    normUser === 'quopiem'
+  ) {
+    return 'super_admin';
+  }
+  if (dbRole === 'worship_admin' || (dedicated && dbRole === 'admin')) {
+    return 'admin';
+  }
+  return 'ministry_member';
 }
 
 function isInitialFounderOrLeader(name?: string, username?: string, roleTitle?: string): boolean {
@@ -44,7 +57,7 @@ function isInitialFounderOrLeader(name?: string, username?: string, roleTitle?: 
   const normName = (name || '').trim().toLowerCase();
   const normTitle = (roleTitle || '').trim().toLowerCase();
   return (
-    normUser === 'miko' ||
+    normUser === 'quopiem' ||
     normName.includes('john miko') ||
     normTitle.includes('worship leader') ||
     normTitle.includes('ministry head') ||
@@ -405,15 +418,28 @@ export class AuthService {
           const vocalRange = teamRow?.vocal_range || deriveVocalRangeForRole(roleTitle);
           const instrument = teamRow?.instrument || deriveInstrumentForRole(roleTitle);
 
-          let resolvedAccountRole: AccountRole = isWorshipAdminDbRole(userRecord.role, backend.dedicated)
-            ? 'admin'
-            : 'ministry_member';
+          let resolvedAccountRole: AccountRole = resolveWorshipAccountRole(
+            userRecord.role,
+            userRecord.username,
+            backend.dedicated
+          );
+
+          // Ensure @quopiem is persisted as worship_super_admin in DB
+          if (userRecord.username?.toLowerCase() === 'quopiem' && userRecord.role !== 'worship_super_admin') {
+            client
+              .from(backend.table)
+              .update({ role: 'worship_super_admin', updated_at: new Date().toISOString() })
+              .eq('id', userRecord.id)
+              .then(() => {});
+          }
 
           // Auto-bootstrap initial Worship Team Admin if zero Worship Admins exist yet
-          if (resolvedAccountRole !== 'admin') {
+          if (resolvedAccountRole === 'ministry_member') {
             try {
               const worshipAccounts = await this.listAuthAccounts();
-              const anyWorshipAdmin = worshipAccounts.accounts.some(a => a.role === 'admin');
+              const anyWorshipAdmin = worshipAccounts.accounts.some(
+                a => a.role === 'super_admin' || a.role === 'admin'
+              );
               if (
                 !anyWorshipAdmin &&
                 isInitialFounderOrLeader(teamRow?.name || userRecord.name, userRecord.username, roleTitle)
@@ -693,7 +719,7 @@ export class AuthService {
           username: row.username,
           name: row.name,
           email: row.email || `${row.username}@beholdingjesus.org`,
-          role: isWorshipAdminDbRole(row.role, backend.dedicated) ? 'admin' : 'ministry_member',
+          role: resolveWorshipAccountRole(row.role, row.username, backend.dedicated),
           role_title: row.role_title || 'Worship Team Member',
           avatar:
             row.avatar ||
@@ -717,7 +743,7 @@ export class AuthService {
     }
   }
 
-  // 12. Admin: Reset a Worship Team member's password (or create login for a directory-only Worship Team member)
+  // 12. Admin / Super Admin: Reset a Worship Team member's password
   static async adminResetMemberPassword(params: {
     targetId?: string;
     targetUsername?: string;
@@ -725,8 +751,17 @@ export class AuthService {
     targetName?: string;
     targetRoleTitle?: string;
     newPassword: string;
+    actingIsSuperAdmin?: boolean;
   }): Promise<{ success: boolean; username?: string; createdNewAuth?: boolean; error?: string }> {
-    const { targetId, targetUsername, targetEmail, targetName, targetRoleTitle, newPassword } = params;
+    const {
+      targetId,
+      targetUsername,
+      targetEmail,
+      targetName,
+      targetRoleTitle,
+      newPassword,
+      actingIsSuperAdmin = false
+    } = params;
 
     if (!newPassword || newPassword.length < 6) {
       return { success: false, error: 'Temporary password must be at least 6 characters long.' };
@@ -747,7 +782,7 @@ export class AuthService {
         }
         const { data } = await client
           .from(backend.table)
-          .select('id, username, name')
+          .select('id, username, name, role')
           .eq('id', targetId)
           .limit(1);
         if (data && data.length > 0) existingRow = data[0];
@@ -756,7 +791,7 @@ export class AuthService {
       if (!existingRow && targetUsername) {
         const { data } = await client
           .from(backend.table)
-          .select('id, username, name')
+          .select('id, username, name, role')
           .ilike('username', targetUsername.trim().toLowerCase().replace(/^@/, ''))
           .limit(1);
         if (
@@ -765,6 +800,21 @@ export class AuthService {
           (backend.dedicated || backend.teamMemberIds.has(data[0].id))
         ) {
           existingRow = data[0];
+        }
+      }
+
+      if (existingRow) {
+        const targetRole = resolveWorshipAccountRole(
+          existingRow.role,
+          existingRow.username,
+          backend.dedicated
+        );
+        // Only Super Admin can reset passwords for Super Admin or other Admins
+        if ((targetRole === 'super_admin' || targetRole === 'admin') && !actingIsSuperAdmin) {
+          return {
+            success: false,
+            error: 'Only the Super Admin (@quopiem) can reset an Admin or Super Admin password.'
+          };
         }
       }
 
@@ -838,7 +888,7 @@ export class AuthService {
     }
   }
 
-  // 13. Admin: Appoint or Remove Worship Team Admin privilege (never affects BJC App roles)
+  // 13. Super Admin: Appoint or Remove Worship Team Admin privilege
   static async setMemberAdminRole(
     targetAccountId: string,
     makeAdmin: boolean
@@ -855,13 +905,23 @@ export class AuthService {
         return { success: false, error: 'Cannot modify non-Worship Team accounts.' };
       }
 
+      const listed = await this.listAuthAccounts();
+      const targetAcc = listed.accounts.find(a => a.id === targetAccountId);
+      if (targetAcc?.role === 'super_admin') {
+        return {
+          success: false,
+          error: 'Super Admin (@quopiem) is the permanent owner account and cannot be demoted.'
+        };
+      }
+
       if (!makeAdmin) {
-        const listed = await this.listAuthAccounts();
-        const currentAdmins = listed.accounts.filter(a => a.role === 'admin');
+        const currentAdmins = listed.accounts.filter(
+          a => a.role === 'super_admin' || a.role === 'admin'
+        );
         if (currentAdmins.length <= 1 && currentAdmins.some(a => a.id === targetAccountId)) {
           return {
             success: false,
-            error: 'At least one Worship Team Admin is required. Appoint another Worship Team member as Admin first.'
+            error: 'At least one Worship Team Admin is required.'
           };
         }
       }
@@ -892,12 +952,17 @@ export class AuthService {
     username?: string;
     accountId?: string;
   }> {
-    const fallbackRole: AccountRole = user.role === 'admin' ? 'admin' : 'ministry_member';
+    const fallbackRole: AccountRole =
+      user.role === 'super_admin'
+        ? 'super_admin'
+        : user.role === 'admin'
+        ? 'admin'
+        : 'ministry_member';
     const client = getSupabase();
     if (!client) {
       return {
         role: fallbackRole,
-        hasAnyAdmin: fallbackRole === 'admin',
+        hasAnyAdmin: fallbackRole === 'super_admin' || fallbackRole === 'admin',
         isValidWorshipMember: true,
         username: user.username
       };
@@ -915,7 +980,7 @@ export class AuthService {
       }
 
       const accounts = listed.accounts;
-      let hasAnyAdmin = accounts.some(a => a.role === 'admin');
+      let hasAnyAdmin = accounts.some(a => a.role === 'super_admin' || a.role === 'admin');
 
       const matched = accounts.find(
         a =>
@@ -993,10 +1058,10 @@ export class AuthService {
       const listed = await this.listAuthAccounts();
       if (!listed.success) return { success: false, error: listed.error || 'Could not check accounts.' };
 
-      if (listed.accounts.some(a => a.role === 'admin')) {
+      if (listed.accounts.some(a => a.role === 'super_admin' || a.role === 'admin')) {
         return {
           success: false,
-          error: 'A Worship Team Admin is already appointed. Ask an existing Worship Team Admin to promote your account.'
+          error: 'A Worship Team Super Admin is already appointed. Ask @quopiem to promote your account.'
         };
       }
 

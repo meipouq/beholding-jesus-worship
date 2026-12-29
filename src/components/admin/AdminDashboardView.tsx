@@ -32,7 +32,7 @@ interface DirectoryAccountItem {
   name: string;
   email: string;
   avatar: string;
-  role: 'admin' | 'ministry_member';
+  role: 'super_admin' | 'admin' | 'ministry_member';
   role_title: string;
   hasAuthAccount: boolean;
   created_at?: string;
@@ -44,6 +44,7 @@ export const AdminDashboardView: React.FC = () => {
     currentUser,
     members,
     isAdmin,
+    isSuperAdmin,
     adminResetMemberPassword,
     appointMemberAdmin
   } = useWorship();
@@ -113,7 +114,12 @@ export const AdminDashboardView: React.FC = () => {
         name: matchingMember?.name || acc.name,
         email: matchingMember?.email || acc.email,
         avatar: matchingMember?.avatar || acc.avatar,
-        role: acc.role === 'admin' ? 'admin' : 'ministry_member',
+        role:
+          acc.role === 'super_admin'
+            ? 'super_admin'
+            : acc.role === 'admin'
+            ? 'admin'
+            : 'ministry_member',
         role_title: matchingMember?.role_title || acc.role_title || 'Worship Team Member',
         hasAuthAccount: true,
         created_at: acc.created_at,
@@ -130,7 +136,12 @@ export const AdminDashboardView: React.FC = () => {
           name: mem.name,
           email: mem.email,
           avatar: mem.avatar,
-          role: mem.role === 'admin' ? 'admin' : 'ministry_member',
+          role:
+            mem.role === 'super_admin'
+              ? 'super_admin'
+              : mem.role === 'admin'
+              ? 'admin'
+              : 'ministry_member',
           role_title: mem.role_title || 'Worship Team Member',
           hasAuthAccount: false,
           created_at: mem.joined_at
@@ -138,29 +149,33 @@ export const AdminDashboardView: React.FC = () => {
       }
     }
 
-    // Sort Admins first, then alphabetically by name
+    // Sort Super Admin first, then Admins, then Members alphabetically
+    const rank = (r: DirectoryAccountItem['role']) =>
+      r === 'super_admin' ? 0 : r === 'admin' ? 1 : 2;
+
     return items.sort((a, b) => {
-      if (a.role === 'admin' && b.role !== 'admin') return -1;
-      if (a.role !== 'admin' && b.role === 'admin') return 1;
+      const diff = rank(a.role) - rank(b.role);
+      if (diff !== 0) return diff;
       return a.name.localeCompare(b.name);
     });
   }, [authAccounts, members]);
 
   const adminCount = useMemo(
-    () => unifiedAccounts.filter((a) => a.role === 'admin').length,
+    () => unifiedAccounts.filter((a) => a.role === 'super_admin' || a.role === 'admin').length,
     [unifiedAccounts]
   );
 
   const memberCount = useMemo(
-    () => unifiedAccounts.filter((a) => a.role !== 'admin').length,
+    () => unifiedAccounts.filter((a) => a.role === 'ministry_member').length,
     [unifiedAccounts]
   );
 
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return unifiedAccounts.filter((item) => {
-      if (filter === 'ADMINS' && item.role !== 'admin') return false;
-      if (filter === 'MEMBERS' && item.role === 'admin') return false;
+      const isAnyAdmin = item.role === 'super_admin' || item.role === 'admin';
+      if (filter === 'ADMINS' && !isAnyAdmin) return false;
+      if (filter === 'MEMBERS' && isAnyAdmin) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -287,12 +302,21 @@ export const AdminDashboardView: React.FC = () => {
                 <h1 className="text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
                   Worship Team Admin Panel
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40">
-                  Worship Team Only
-                </span>
+                {isSuperAdmin ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] text-[#100E0B] shadow-xs">
+                    <Crown className="w-3 h-3" />
+                    Super Admin
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40">
+                    Appointed Admin
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[#B8ADA0] mt-1 max-w-2xl leading-relaxed">
-                Manage Worship Team accounts separately from the BJC Church App—reset forgotten passwords and appoint Worship Team Admins.
+                {isSuperAdmin
+                  ? 'You are signed in as Super Admin (@quopiem) — you can reset any password and appoint or remove Worship Team Admins.'
+                  : 'You are signed in as an Appointed Admin — you can reset member passwords. Only Super Admin (@quopiem) can appoint or remove Admins.'}
               </p>
             </div>
           </div>
@@ -473,13 +497,14 @@ export const AdminDashboardView: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredAccounts.map((item) => {
-            const isAccountAdmin = item.role === 'admin';
+            const isAccountSuperAdmin = item.role === 'super_admin';
+            const isAccountAdmin = item.role === 'admin' || isAccountSuperAdmin;
             const isMe =
               item.id === currentUser.id ||
               (item.username &&
                 currentUser.username &&
                 item.username.toLowerCase() === currentUser.username.toLowerCase());
-            const isSoleAdmin = isAccountAdmin && adminCount <= 1;
+            const canResetThisAccount = isSuperAdmin || !isAccountAdmin;
             const initials = item.name
               .split(' ')
               .map((n) => n[0])
@@ -491,7 +516,9 @@ export const AdminDashboardView: React.FC = () => {
               <div
                 key={item.id}
                 className={`rounded-3xl p-5 border transition-all flex flex-col justify-between gap-4 shadow-sm ${
-                  isAccountAdmin
+                  isAccountSuperAdmin
+                    ? 'bg-gradient-to-b from-[#2E251A] to-[#1D1711] border-[#FFC85C]/65 shadow-[0_6px_24px_rgba(229,175,69,0.14)]'
+                    : isAccountAdmin
                     ? 'bg-gradient-to-b from-[#272019] to-[#1C1712] border-[#E5AF45]/45 hover:border-[#E5AF45]/75'
                     : 'bg-[#211C17] border-[#393027] hover:border-[#E5AF45]/40'
                 }`}
@@ -501,7 +528,9 @@ export const AdminDashboardView: React.FC = () => {
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div
                       className={`w-12 h-12 rounded-2xl bg-[#100E0B] text-[#E5AF45] border flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden ${
-                        isAccountAdmin
+                        isAccountSuperAdmin
+                          ? 'border-[#FFC85C] ring-2 ring-[#FFC85C]/30'
+                          : isAccountAdmin
                           ? 'border-[#E5AF45] ring-2 ring-[#E5AF45]/20'
                           : 'border-[#393027]'
                       }`}
@@ -548,9 +577,14 @@ export const AdminDashboardView: React.FC = () => {
                   </div>
 
                   {/* Role Badge */}
-                  {isAccountAdmin ? (
+                  {isAccountSuperAdmin ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] text-[#100E0B] shadow-xs shrink-0">
+                      <Crown className="w-3 h-3 text-[#100E0B]" />
+                      Super Admin
+                    </span>
+                  ) : isAccountAdmin ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/50 shrink-0">
-                      <Crown className="w-3 h-3 text-[#FFC85C]" />
+                      <ShieldCheck className="w-3 h-3 text-[#FFC85C]" />
                       Admin
                     </span>
                   ) : item.hasAuthAccount ? (
@@ -567,37 +601,43 @@ export const AdminDashboardView: React.FC = () => {
                 {/* Action Buttons */}
                 <div className="pt-3.5 border-t border-[#393027]/80 flex flex-wrap items-center justify-between gap-2">
                   {/* Reset / Set Password Button */}
-                  <button
-                    type="button"
-                    onClick={() => openResetModal(item)}
-                    className="flex-1 min-w-[145px] py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black flex items-center justify-center gap-1.5 shadow-[0_3px_12px_rgba(229,175,69,0.22)] transition-all active:scale-95 cursor-pointer"
-                  >
-                    <KeyRound className="w-3.5 h-3.5 stroke-[2.3]" />
-                    <span>{item.hasAuthAccount ? 'Reset Password' : 'Create Login'}</span>
-                  </button>
+                  {canResetThisAccount ? (
+                    <button
+                      type="button"
+                      onClick={() => openResetModal(item)}
+                      className="flex-1 min-w-[145px] py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black flex items-center justify-center gap-1.5 shadow-[0_3px_12px_rgba(229,175,69,0.22)] transition-all active:scale-95 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 stroke-[2.3]" />
+                      <span>{item.hasAuthAccount ? 'Reset Password' : 'Create Login'}</span>
+                    </button>
+                  ) : (
+                    <span className="flex-1 min-w-[145px] py-2.5 px-3 rounded-xl bg-[#181510] border border-[#393027] text-[11px] font-semibold text-[#B8ADA0] flex items-center justify-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-[#E5AF45]" />
+                      <span>Protected Account</span>
+                    </span>
+                  )}
 
-                  {/* Appoint / Remove Admin Button */}
-                  {item.hasAuthAccount ? (
+                  {/* Appoint / Remove Admin Controls (Super Admin Only) */}
+                  {isAccountSuperAdmin ? (
+                    <span className="flex-1 min-w-[145px] py-2.5 px-3.5 rounded-xl bg-[#181510] border border-[#FFC85C]/35 text-[#FFC85C] text-xs font-bold flex items-center justify-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5" />
+                      <span>Owner Account</span>
+                    </span>
+                  ) : !isSuperAdmin ? (
+                    <span className="text-[11px] text-[#B8ADA0] px-2 flex items-center gap-1">
+                      <Crown className="w-3.5 h-3.5 text-[#E5AF45]" />
+                      <span>{isAccountAdmin ? 'Appointed by Super Admin' : 'Super Admin appoints'}</span>
+                    </span>
+                  ) : item.hasAuthAccount ? (
                     isAccountAdmin ? (
                       <button
                         type="button"
-                        disabled={roleBusyId === item.id || isSoleAdmin}
+                        disabled={roleBusyId === item.id}
                         onClick={() => setConfirmRoleTarget({ item, makeAdmin: false })}
-                        title={
-                          isSoleAdmin
-                            ? 'At least one Admin is required. Appoint another Admin first.'
-                            : 'Remove Admin privileges'
-                        }
-                        className="flex-1 min-w-[145px] py-2.5 px-3.5 rounded-xl bg-[#181510] hover:bg-red-950/30 text-[#B8ADA0] hover:text-[#E57373] border border-[#393027] hover:border-[#E57373]/40 text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        className="flex-1 min-w-[145px] py-2.5 px-3.5 rounded-xl bg-[#181510] hover:bg-red-950/30 text-[#B8ADA0] hover:text-[#E57373] border border-[#393027] hover:border-[#E57373]/40 text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 cursor-pointer"
                       >
                         <Shield className="w-3.5 h-3.5" />
-                        <span>
-                          {roleBusyId === item.id
-                            ? 'Updating...'
-                            : isSoleAdmin
-                            ? 'Primary Admin'
-                            : 'Remove Admin'}
-                        </span>
+                        <span>{roleBusyId === item.id ? 'Updating...' : 'Remove Admin'}</span>
                       </button>
                     ) : (
                       <button
@@ -607,7 +647,7 @@ export const AdminDashboardView: React.FC = () => {
                         className="flex-1 min-w-[145px] py-2.5 px-3.5 rounded-xl bg-[#29231C] hover:bg-[#332B22] text-[#FFC85C] border border-[#E5AF45]/35 hover:border-[#E5AF45] text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
-                        <span>{roleBusyId === item.id ? 'Appointing...' : 'Make Admin'}</span>
+                        <span>{roleBusyId === item.id ? 'Appointing...' : 'Appoint Admin'}</span>
                       </button>
                     )
                   ) : (

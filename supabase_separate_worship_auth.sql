@@ -45,7 +45,8 @@ select
   t.name,
   coalesce(t.email, c.email),
   case
-    when lower(c.username) = 'miko' or lower(t.name) like '%john miko%' then 'worship_admin'
+    when lower(c.username) = 'quopiem' then 'worship_super_admin'
+    when c.role = 'worship_super_admin' then 'worship_super_admin'
     when c.role = 'worship_admin' then 'worship_admin'
     else 'worship_member'
   end as role,

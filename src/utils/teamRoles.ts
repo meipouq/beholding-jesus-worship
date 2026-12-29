@@ -163,8 +163,16 @@ export function classifyMemberGroup(member: Pick<TeamMember, 'role_title' | 'voc
   return 'vocalist';
 }
 
-export function isAdminUser(member?: Pick<TeamMember, 'role' | 'role_title'> | null, hasAnyAppointedAdmin = true): boolean {
+export function isSuperAdminUser(member?: Pick<TeamMember, 'role' | 'username'> | null): boolean {
   if (!member) return false;
+  if (member.role === 'super_admin') return true;
+  if ((member.username || '').trim().toLowerCase() === 'quopiem') return true;
+  return false;
+}
+
+export function isAdminUser(member?: Pick<TeamMember, 'role' | 'role_title' | 'username'> | null, hasAnyAppointedAdmin = true): boolean {
+  if (!member) return false;
+  if (isSuperAdminUser(member)) return true;
   if (member.role === 'admin') return true;
   // Bootstrap fallback: if no admin has been appointed in the database yet, Worship Leaders get initial admin access
   if (!hasAnyAppointedAdmin) {

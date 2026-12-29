@@ -15,7 +15,7 @@ import {
 import { StorageService } from '../services/storage';
 import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, deleteTeamMemberPermanently, getSupabase } from '../services/supabase';
 import { AuthService } from '../services/auth';
-import { isAdminUser } from '../utils/teamRoles';
+import { isAdminUser, isSuperAdminUser } from '../utils/teamRoles';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
 import { dispatchPushBroadcast } from '../services/pushNotifications';
 
@@ -43,6 +43,7 @@ interface WorshipContextType {
   setCurrentUser: (member: TeamMember) => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   hasAnyAdmin: boolean;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
@@ -157,6 +158,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [hasAnyAdmin, setHasAnyAdmin] = useState<boolean>(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
+  const isSuperAdmin = isSuperAdminUser(currentUser);
   const isAdmin = isAdminUser(currentUser, hasAnyAdmin);
 
   // Modals
@@ -463,7 +465,10 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!isAdmin) {
       return { success: false, error: 'Only an appointed Admin can reset member accounts.' };
     }
-    const res = await AuthService.adminResetMemberPassword(params);
+    const res = await AuthService.adminResetMemberPassword({
+      ...params,
+      actingIsSuperAdmin: isSuperAdmin
+    });
     if (res.success) {
       logActivity('reset account password for', params.targetName || `@${res.username}`);
     }
@@ -471,8 +476,8 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const appointMemberAdmin = async (accountId: string, accountName: string, makeAdmin: boolean) => {
-    if (!isAdmin) {
-      return { success: false, error: 'Only an appointed Admin can manage Admin roles.' };
+    if (!isSuperAdmin) {
+      return { success: false, error: 'Only the Super Admin (@quopiem) can appoint or remove Admins.' };
     }
     const res = await AuthService.setMemberAdminRole(accountId, makeAdmin);
     if (res.success) {
@@ -1017,6 +1022,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCurrentUser: handleSetCurrentUser,
         isAuthenticated,
         isAdmin,
+        isSuperAdmin,
         hasAnyAdmin,
         isOnline,
         isAuthModalOpen,

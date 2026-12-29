@@ -22,6 +22,7 @@ export const Sidebar: React.FC = () => {
     currentUser,
     isAuthenticated,
     isAdmin,
+    isSuperAdmin,
     setIsAuthModalOpen
   } = useWorship();
 
@@ -88,8 +89,14 @@ export const Sidebar: React.FC = () => {
                 </div>
 
                 {item.adminOnly ? (
-                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40">
-                    Admin
+                  <span
+                    className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                      isSuperAdmin
+                        ? 'bg-gradient-to-r from-[#FFC85C] to-[#E5AF45] text-[#100E0B]'
+                        : 'bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40'
+                    }`}
+                  >
+                    {isSuperAdmin ? 'Super' : 'Admin'}
                   </span>
                 ) : item.badge && item.badge > 0 ? (
                   <span className="bg-[#E57373] text-[#100E0B] text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-4 text-center">
