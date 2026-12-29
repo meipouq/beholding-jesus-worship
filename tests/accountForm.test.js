@@ -32,19 +32,6 @@ test('Registration Form: Vocal Range visibility role rule', () => {
   assert.equal(isVocalRole('Sound & Multimedia'), false);
 });
 
-test('Self-Service Reset: Full name verification normalizes case and spacing', () => {
-  const verifyRegisteredFullName = (storedName, inputName) => {
-    const cleanStored = (storedName || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const cleanInput = (inputName || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    return cleanStored.length >= 2 && cleanStored === cleanInput;
-  };
-
-  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', 'john miko sarsalijo'), true);
-  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', '  JOHN   MIKO   SARSALIJO '), true);
-  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', 'John Miko'), false);
-  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', ''), false);
-});
-
 test('Admin Permissions: Appointed admin role and zero-admin bootstrap rules', () => {
   const isAdminUser = (member, hasAnyAppointedAdmin = true) => {
     if (!member) return false;

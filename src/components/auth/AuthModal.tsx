@@ -296,7 +296,6 @@ function AccountForm({
     isAuthenticated,
     loginUser,
     registerUser,
-    selfResetPassword,
     requestGmailResetCode,
     verifyGmailOtpOnly,
     verifyGmailResetCode,
@@ -311,7 +310,6 @@ function AccountForm({
       ? currentUser.email
       : ''
   );
-  const [resetMethod, setResetMethod] = useState<'gmail' | 'name'>('gmail');
   const [challengeToken, setChallengeToken] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [verifiedUsername, setVerifiedUsername] = useState('');
@@ -327,11 +325,10 @@ function AccountForm({
   const registering = page === 'register';
   const login = page === 'login';
   const recoveryOnly = page === 'recovery_email';
-  const gmailStep1 = page === 'reset' && resetMethod === 'gmail' && !challengeToken && !resetToken;
-  const gmailStep2 = page === 'reset' && resetMethod === 'gmail' && !!challengeToken && !resetToken;
-  const gmailStep3 = page === 'reset' && resetMethod === 'gmail' && !!resetToken;
-  const nameReset = page === 'reset' && resetMethod === 'name';
-  const needsNewPassword = page === 'change' || registering || nameReset || gmailStep3;
+  const gmailStep1 = page === 'reset' && !challengeToken && !resetToken;
+  const gmailStep2 = page === 'reset' && !!challengeToken && !resetToken;
+  const gmailStep3 = page === 'reset' && !!resetToken;
+  const needsNewPassword = page === 'change' || registering || gmailStep3;
   const mismatch = needsNewPassword && confirm.length > 0 && password !== confirm;
   useEffect(() => {
     if (!registering || username.length < 3) return;
@@ -361,7 +358,6 @@ function AccountForm({
     (gmailStep1 && !username.trim()) ||
     (gmailStep2 && otp.length !== 6) ||
     (gmailStep3 && (password.length < 6 || password !== confirm)) ||
-    (nameReset && (!username.trim() || !name.trim() || password.length < 6 || password !== confirm)) ||
     (login && (!username.trim() || !password.trim())) ||
     (registering &&
       (!username.trim() ||
@@ -423,13 +419,6 @@ function AccountForm({
         const res = await changeOwnPassword(current, password);
         if (res.success) go('profile', 'Your password has been updated.');
         else setError(res.error || 'Could not update your password.');
-      } else if (nameReset) {
-        const res = await selfResetPassword(username, name, password);
-        if (res.success) {
-          const clean = username.trim().toLowerCase().replace(/^@/, '');
-          setSwitchUsername(clean);
-          go('login', 'Password updated for @' + clean + '. Sign in with your new password.');
-        } else setError(res.error || 'Could not reset the password.');
       } else {
         const res = login
           ? await loginUser(username, password)
@@ -455,30 +444,6 @@ function AccountForm({
   return (
     <form onSubmit={submit}>
       {page === 'reset' && (
-        <div className="profile-tabs" role="group" aria-label="Password recovery method">
-          <button
-            type="button"
-            aria-pressed={resetMethod === 'gmail'}
-            onClick={() => {
-              setResetMethod('gmail');
-              setError('');
-            }}
-          >
-            <Mail /> Email code
-          </button>
-          <button
-            type="button"
-            aria-pressed={resetMethod === 'name'}
-            onClick={() => {
-              setResetMethod('name');
-              setError('');
-            }}
-          >
-            <User /> Verify full name
-          </button>
-        </div>
-      )}
-      {page === 'reset' && resetMethod === 'gmail' && (
         <div className="profile-steps" aria-label="Recovery progress">
           <span data-state={gmailStep1 ? 'active' : 'done'}>
             {gmailStep1 ? '1.' : '✓'} Send code
@@ -525,8 +490,6 @@ function AccountForm({
           <>
             Code verified{verifiedUsername ? <> for <strong>@{verifiedUsername}</strong></> : ''}! Now create your new password.
           </>
-        ) : nameReset ? (
-          'Enter the username and full name exactly as registered.'
         ) : registering ? (
           'Create a worship team profile. You’ll switch to the new account when it’s ready.'
         ) : (
@@ -544,7 +507,7 @@ function AccountForm({
             placeholder="name@gmail.com or name@yahoo.com"
           />
         )}
-        {(registering || nameReset) && (
+        {registering && (
           <Field
             label="Full name"
             value={name}
@@ -554,7 +517,7 @@ function AccountForm({
             placeholder="Registered full name"
           />
         )}
-        {(login || registering || nameReset || gmailStep1) && (
+        {(login || registering || gmailStep1) && (
           <div>
             <Field
               label={gmailStep1 ? 'Username or recovery email' : 'Username'}

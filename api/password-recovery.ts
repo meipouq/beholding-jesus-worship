@@ -189,7 +189,7 @@ export default async function handler(req: any, res: any) {
   if (!gmailUser || !gmailAppPassword) {
     return res.status(501).json({
       error:
-        'Gmail recovery is not configured on the server yet. Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel Environment Variables, or use the "Verify Full Name" method / Admin reset.'
+        'Email recovery is not configured on the server yet. Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel Environment Variables, or ask a Worship Team Admin to reset your password.'
     });
   }
 
@@ -234,7 +234,7 @@ export default async function handler(req: any, res: any) {
 
       if (!recoveryEmail) {
         return res.status(400).json({
-          error: `No personal email (Gmail, Yahoo, etc.) is linked to @${account.username} yet. Use the "Verify Full Name" tab or ask an Admin to reset it, then link your email in Account Settings.`
+          error: `No personal email (Gmail, Yahoo, etc.) is linked to @${account.username} yet. Please ask a Worship Team Admin to reset your password, then link your email in Profile → Recovery email.`
         });
       }
 

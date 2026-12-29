@@ -62,7 +62,6 @@ interface WorshipContextType {
     instrument?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logoutUser: () => void;
-  selfResetPassword: (username: string, fullName: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   requestGmailResetCode: (identifier: string) => Promise<{
     success: boolean;
     challengeToken?: string;
@@ -473,10 +472,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setActiveModule('dashboard');
     }
   }, [activeModule, isAdmin]);
-
-  const selfResetPassword = async (username: string, fullName: string, newPassword: string) => {
-    return AuthService.selfResetPassword(username, fullName, newPassword);
-  };
 
   const requestGmailResetCode = async (identifier: string) => {
     return AuthService.requestGmailResetCode(identifier);
@@ -955,7 +950,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         loginUser,
         registerUser,
         logoutUser,
-        selfResetPassword,
         requestGmailResetCode,
         verifyGmailOtpOnly,
         verifyGmailResetCode,

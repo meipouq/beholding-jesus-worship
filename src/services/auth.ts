@@ -527,93 +527,7 @@ export class AuthService {
     };
   }
 
-  // 9. Self-Service Password Reset (strictly for Worship Team accounts only)
-  static async selfResetPassword(
-    rawUsername: string,
-    rawFullName: string,
-    newPassword: string
-  ): Promise<{ success: boolean; error?: string }> {
-    const username = rawUsername.trim().toLowerCase().replace(/^@/, '');
-    const normalizedInputName = rawFullName.trim().toLowerCase().replace(/\s+/g, ' ');
-
-    if (!username) {
-      return { success: false, error: 'Please enter your username.' };
-    }
-    if (!normalizedInputName || normalizedInputName.length < 2) {
-      return { success: false, error: 'Please enter your registered full name to verify your identity.' };
-    }
-    if (!newPassword || newPassword.length < 6) {
-      return { success: false, error: 'New password must be at least 6 characters long.' };
-    }
-
-    const client = getSupabase();
-    if (!client) {
-      return { success: false, error: 'Database is offline. Please reconnect to reset your password.' };
-    }
-
-    try {
-      const backend = await this.resolveBackend(client);
-      const { data: rows, error: fetchErr } = await client
-        .from(backend.table)
-        .select('id, username, name')
-        .ilike('username', username)
-        .limit(1);
-
-      if (
-        fetchErr ||
-        !rows ||
-        rows.length === 0 ||
-        (!backend.dedicated && !backend.teamMemberIds.has(rows[0].id))
-      ) {
-        return {
-          success: false,
-          error: `No Worship Team account found for @${username}.`
-        };
-      }
-
-      const account = rows[0];
-      // Also check name in team_members in case they updated their profile name
-      const { data: teamRows } = await client
-        .from('team_members')
-        .select('name')
-        .eq('id', account.id)
-        .limit(1);
-
-      const authStoredName = (account.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
-      const teamStoredName = (teamRows?.[0]?.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
-
-      if (normalizedInputName !== authStoredName && normalizedInputName !== teamStoredName) {
-        return {
-          success: false,
-          error: 'Full name does not match this Worship Team account. Enter your exact registered full name or ask a Worship Team Admin to reset it.'
-        };
-      }
-
-      const salt = this.generateSalt();
-      const passwordHash = await this.hashPassword(newPassword, salt);
-
-      const { error: updateErr } = await client
-        .from(backend.table)
-        .update({
-          salt,
-          password_hash: passwordHash,
-          failed_attempts: 0,
-          lockout_until: null,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', account.id);
-
-      if (updateErr) {
-        return { success: false, error: updateErr.message || 'Failed to update password.' };
-      }
-
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Password reset failed.' };
-    }
-  }
-
-  // 10. Logged-in Worship Team Member: Change Own Password
+  // 9. Logged-in Worship Team Member: Change Own Password
   static async changeOwnPassword(
     rawUsername: string,
     currentPassword: string,
@@ -1188,7 +1102,7 @@ export class AuthService {
         return {
           success: false,
           error:
-            'Gmail recovery API is only active on Vercel (or `vercel dev`). Use the "Verify Full Name" tab locally, or test on your deployed app once GMAIL_USER & GMAIL_APP_PASSWORD are set.'
+            'Email recovery API is only active on Vercel (or `vercel dev`). Please test on your deployed app or ask a Worship Team Admin to reset your password.'
         };
       }
 
