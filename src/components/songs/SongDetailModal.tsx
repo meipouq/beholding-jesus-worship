@@ -3,6 +3,7 @@ import {
   X,
   Play,
   FileMusic,
+  AudioLines,
   PlusCircle,
   ExternalLink,
   Edit,
@@ -29,7 +30,7 @@ export const SongDetailModal: React.FC<SongDetailModalProps> = ({
   onDelete,
   onAddToLineup
 }) => {
-  const { playVideo, openChords, members } = useWorship();
+  const { playVideo, openChords, members, setPracticeSongId, setActiveModule } = useWorship();
 
   if (!song) return null;
 
@@ -101,6 +102,11 @@ export const SongDetailModal: React.FC<SongDetailModalProps> = ({
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1 text-[#FFF5E6]">
           {/* Quick Action Buttons */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <button className="flex items-center justify-center gap-2 rounded-2xl bg-[#392e19] text-[#ffce76] py-3 text-xs font-bold" onClick={()=>{
+              setPracticeSongId(song.id);
+              onClose();
+              setActiveModule('practice');
+            }}><AudioLines size={16}/>Practice</button>
             {song.youtube_url && (
               <button
                 onClick={() => playVideo(song.title, song.youtube_url!)}

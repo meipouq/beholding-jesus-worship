@@ -1,4 +1,6 @@
 import React from 'react';
+import { Stage } from './studio/Stage';
+import { Practice } from './studio/Practice';
 import { WorshipProvider, useWorship } from './context/WorshipContext';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
@@ -16,10 +18,16 @@ import { RehearsalsView } from './components/rehearsals/RehearsalsView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
 
 const MainLayout: React.FC = () => {
-  const { activeModule, isOnline } = useWorship();
+  const { activeModule, isOnline, currentUser } = useWorship();
+  const stageVisible = activeModule === 'live' || activeModule === 'presentation';
 
   const renderModuleView = () => {
     switch (activeModule) {
+      case 'practice':
+        return <Practice />;
+      case 'live':
+      case 'presentation':
+        return null;
       case 'dashboard':
         return <DashboardView />;
       case 'songs':
@@ -60,6 +68,7 @@ const MainLayout: React.FC = () => {
             </div>
           )}
           {renderModuleView()}
+          <Stage key={currentUser.id} visible={stageVisible} />
         </main>
 
         {/* Mobile Fixed Bottom Navigation */}

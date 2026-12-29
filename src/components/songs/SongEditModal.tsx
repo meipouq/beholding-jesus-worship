@@ -13,6 +13,7 @@ import {
 import type { Song } from '../../types';
 import { useWorship } from '../../context/WorshipContext';
 import './song-editor.css';
+import { SectionEditor } from '../../studio/SectionEditor';
 
 const KEYS = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
 const QUICK_KEYS = ['C', 'D', 'E', 'F', 'G', 'A', 'Bb'];
@@ -73,7 +74,7 @@ export function SongEditModal({ song, onClose, onSave }: SongEditModalProps) {
     vocal_keys: song?.vocal_keys ?? {},
   }));
   const [draft, setDraft] = useState(initial);
-  const [tab, setTab] = useState<'Lyrics' | 'Chords' | 'Both'>(
+  const [tab, setTab] = useState<'Lyrics' | 'Chords' | 'Both' | 'Sections'>(
     song?.chords && !song.lyrics ? 'Chords' : 'Lyrics'
   );
   const [discard, setDiscard] = useState(false);
@@ -123,7 +124,7 @@ export function SongEditModal({ song, onClose, onSave }: SongEditModalProps) {
       youtube_url: draft.youtube_url.trim() || undefined,
       spotify_url: song?.spotify_url,
       lyrics: draft.lyrics,
-      chords: draft.chords.trim() ? draft.chords : undefined,
+      chords: draft.chords,
       song_notes: draft.song_notes.trim() || undefined,
       vocal_keys: keys,
       created_by: song?.created_by ?? currentUser.name,
@@ -265,13 +266,14 @@ export function SongEditModal({ song, onClose, onSave }: SongEditModalProps) {
             }
           >
             <div className="song-tabs" role="group" aria-label="Show song text">
-              {(['Lyrics', 'Chords', 'Both'] as const).map((t) => (
+              {(['Lyrics', 'Chords', 'Both', 'Sections'] as const).map((t) => (
                 <button type="button" key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
                   {t}
                 </button>
               ))}
             </div>
-            <div className="song-pair">
+            {tab === 'Sections' ? <SectionEditor lyrics={draft.lyrics} chords={draft.chords}
+              onChange={fields=>setDraft(prev=>({...prev,...fields}))}/> : <div className="song-pair">
               {tab !== 'Chords' && (
                 <label>
                   Lyrics
@@ -294,7 +296,7 @@ export function SongEditModal({ song, onClose, onSave }: SongEditModalProps) {
                   />
                 </label>
               )}
-            </div>
+            </div>}
             <label>
               Arrangement notes
               <textarea

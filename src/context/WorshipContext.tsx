@@ -24,6 +24,9 @@ export type AppModule =
   | 'vocalists'
   | 'lineups'
   | 'rehearsals'
+  | 'practice'
+  | 'live'
+  | 'presentation'
   | 'admin';
 
 interface WorshipContextType {
@@ -31,6 +34,8 @@ interface WorshipContextType {
   // Navigation & View State
   activeModule: AppModule;
   setActiveModule: (module: AppModule) => void;
+  practiceSongId: string;
+  setPracticeSongId: (id:string) => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
 
@@ -126,8 +131,10 @@ const WorshipContext = createContext<WorshipContextType | undefined>(undefined);
 
 export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeModule, setActiveModule] = useState<AppModule>(() =>
-    new URLSearchParams(window.location.search).get('lineup') ? 'lineups' : 'dashboard'
+    new URLSearchParams(location.search).has('room') ? 'live' :
+      new URLSearchParams(location.search).get('lineup') ? 'lineups' : 'dashboard'
   );
+  const [practiceSongId,setPracticeSongId]=useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Authentication State
@@ -873,6 +880,8 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         activeModule,
         setActiveModule,
+        practiceSongId,
+        setPracticeSongId,
         searchQuery,
         setSearchQuery,
         currentUser,

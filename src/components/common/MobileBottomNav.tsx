@@ -5,6 +5,7 @@ import {
   Music2,
   Calendar,
   MoreHorizontal,
+  AudioLines, Radio, MonitorPlay,
   Users,
   X,
   ListMusic,
@@ -74,6 +75,9 @@ export const MobileBottomNav: React.FC = () => {
 
   // Calendar moved inside More drawer on phone (+ Admin Panel when user is Admin)
   const moreItems: Array<{ id: AppModule; label: string; icon: React.FC<{ className?: string }> }> = [
+    { id: 'practice', label: 'Practice Studio', icon: AudioLines },
+    { id: 'live', label: 'Live Worship', icon: Radio },
+    { id: 'presentation', label: 'Presentation', icon: MonitorPlay },
     { id: 'rehearsals', label: 'Calendar', icon: Calendar },
     ...(isAdmin ? [{ id: 'admin' as AppModule, label: 'Admin Panel', icon: ShieldCheck }] : []),
   ];
@@ -167,7 +171,7 @@ export const MobileBottomNav: React.FC = () => {
           onClick={() => setIsMoreMenuOpen(false)}
         >
           <div
-            className="bg-[#211C17] rounded-t-3xl p-5 pb-24 shadow-modal border-t border-[#393027] text-[#FFF5E6] animate-slide-up"
+            className="bg-[#211C17] rounded-t-3xl p-4 pb-24 max-h-[92dvh] overflow-y-auto shadow-modal border-t border-[#393027] text-[#FFF5E6] animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#393027]">
@@ -217,7 +221,7 @@ export const MobileBottomNav: React.FC = () => {
               </button>
             </div>
 
-            <div className={isAdmin ? "grid grid-cols-2 gap-2.5 pt-1" : "grid gap-2.5 pt-1"}>
+            <div className="grid grid-cols-2 gap-2 pt-1">
               {moreItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeModule === item.id;
@@ -228,14 +232,14 @@ export const MobileBottomNav: React.FC = () => {
                       setActiveModule(item.id);
                       setIsMoreMenuOpen(false);
                     }}
-                    className={`flex items-center gap-2.5 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 p-2.5 min-h-12 rounded-2xl border text-left transition-all cursor-pointer ${item.id==='admin'?'col-span-2':''} ${
                       isActive
                         ? 'bg-gradient-to-r from-[#E5AF45] to-[#D69F35] text-[#100E0B] border-[#FFC85C]/60 shadow-[0_0_12px_rgba(229,175,69,0.3)] font-black'
                         : 'bg-[#181510] border-[#393027] text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C]'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span className="text-xs font-bold truncate">{item.label}</span>
+                    <span className="text-xs font-bold">{item.label}</span>
                   </button>
                 );
               })}

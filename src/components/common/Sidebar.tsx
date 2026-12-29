@@ -2,6 +2,7 @@ import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React from 'react';
 import {
   LayoutDashboard,
+  AudioLines, Radio, MonitorPlay,
   Music2,
   Users,
   ListMusic,
@@ -28,6 +29,9 @@ export const Sidebar: React.FC = () => {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'songs', label: 'Song Library', icon: Music2 },
     { id: 'lineups', label: 'Service Lineups', icon: ListMusic },
+    { id: 'practice', label: 'Practice Studio', icon: AudioLines },
+    { id: 'live', label: 'Live Worship', icon: Radio },
+    { id: 'presentation', label: 'Presentation', icon: MonitorPlay },
     { id: 'vocalists', label: 'Members & Team', icon: Users },
     { id: 'rehearsals', label: 'Rehearsals & Events', icon: Calendar },
     ...(isAdmin ? [{ id: 'admin' as AppModule, label: 'Admin Panel', icon: ShieldCheck, adminOnly: true }] : []),

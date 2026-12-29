@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import {
   Plus,
+  Radio,
   CalendarDays,
   Crown,
   Copy,
@@ -48,6 +49,8 @@ export function LineupCard({
   const {
     songs,
     playVideo,
+    setActiveModule,
+    setActiveLineupId,
     openChords,
     duplicateLineup,
     deleteLineup,
@@ -186,6 +189,10 @@ export function LineupCard({
           <Music2 />
           {total} {total === 1 ? 'song' : 'songs'}
         </span>
+        {total>0 && (status==='ongoing'||status==='upcoming') && <button onClick={()=>{
+          setActiveLineupId(lineup.id);
+          setActiveModule('live');
+        }}><Radio/>Live</button>}
         <button onClick={share}>
           <Share2 /> Share
         </button>
