@@ -84,3 +84,33 @@ test('Admin Safety: Prevent removing the last remaining Admin', () => {
   assert.equal(canRemoveAdmin(['usr-1'], 'usr-1'), false);
   assert.equal(canRemoveAdmin(['usr-1', 'usr-2'], 'usr-1'), true);
 });
+
+test('App Separation: BJC Church App accounts are strictly excluded from Worship Team App', () => {
+  const filterWorshipAccounts = (authRows, teamMemberIds, dedicatedTable) => {
+    const teamSet = new Set(teamMemberIds);
+    return authRows
+      .filter((row) => dedicatedTable || teamSet.has(row.id))
+      .map((row) => ({
+        ...row,
+        role:
+          row.role === 'worship_admin' || (dedicatedTable && row.role === 'admin')
+            ? 'admin'
+            : 'ministry_member'
+      }));
+  };
+
+  const sampleAuthRows = [
+    { id: 'user-kennedy-001', username: 'kennedy', role: 'regular_member' }, // BJC App
+    { id: 'user-1794838963192', username: 'quopiem', role: 'church_admin' }, // BJC App
+    { id: 'usr-owner-001', username: 'johnmiko', role: 'admin' }, // BJC App admin (not in team_members)
+    { id: 'usr-1796864264180-321', username: 'miko', role: 'worship_admin' }, // Worship Team App
+    { id: 'usr-1797642452085-49', username: 'cha', role: 'ministry_member' } // Worship Team App
+  ];
+  const worshipTeamMemberIds = ['usr-1796864264180-321', 'usr-1797642452085-49', 'm-1794998861065'];
+
+  const isolated = filterWorshipAccounts(sampleAuthRows, worshipTeamMemberIds, false);
+  assert.equal(isolated.length, 2);
+  assert.deepEqual(isolated.map((a) => a.username), ['miko', 'cha']);
+  assert.equal(isolated[0].role, 'admin');
+  assert.equal(isolated[1].role, 'ministry_member');
+});

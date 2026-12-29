@@ -135,13 +135,13 @@ create table if not exists public.announcements (
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- 8B. CHURCH MEMBERS AUTH & PASSWORDS
-create table if not exists public.church_members_auth (
+-- 8B. WORSHIP TEAM AUTH & PASSWORDS (SEPARATE FROM BJC CHURCH APP)
+create table if not exists public.worship_team_auth (
   id text primary key,
   username text not null unique,
   name text not null,
   email text,
-  role text default 'ministry_member',
+  role text default 'worship_member',
   role_title text,
   avatar text,
   bio text,
@@ -203,11 +203,11 @@ alter table public.announcements enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 alter table public.notifications enable row level security;
-alter table public.church_members_auth enable row level security;
+alter table public.worship_team_auth enable row level security;
 
 -- Open Collaborative Team Access Policies (Idempotent: drops if already exists)
-drop policy if exists "Allow all on church_members_auth" on public.church_members_auth;
-create policy "Allow all on church_members_auth" on public.church_members_auth for all using (true) with check (true);
+drop policy if exists "Allow all on worship_team_auth" on public.worship_team_auth;
+create policy "Allow all on worship_team_auth" on public.worship_team_auth for all using (true) with check (true);
 drop policy if exists "Allow all on team_members" on public.team_members;
 create policy "Allow all on team_members" on public.team_members for all using (true) with check (true);
 
@@ -246,7 +246,7 @@ do $$
 declare
   tbl text;
 begin
-  for tbl in select unnest(array['team_members', 'church_members_auth', 'songs', 'service_lineups', 'rehearsals', 'tasks', 'announcements', 'messages'])
+  for tbl in select unnest(array['team_members', 'worship_team_auth', 'songs', 'service_lineups', 'rehearsals', 'tasks', 'announcements', 'messages'])
   loop
     if not exists (
       select 1 from pg_publication_tables 

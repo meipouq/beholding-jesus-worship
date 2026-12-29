@@ -94,19 +94,13 @@ export const AdminDashboardView: React.FC = () => {
     fetchAccounts();
   }, [fetchAccounts]);
 
-  // Combine cloud auth accounts with any directory-only team members so no teammate is invisible
+  // Strictly merge ONLY Worship Team accounts (matched by exact member ID) + directory-only Worship Team members
   const unifiedAccounts = useMemo<DirectoryAccountItem[]>(() => {
     const items: DirectoryAccountItem[] = [];
     const matchedMemberIds = new Set<string>();
 
     for (const acc of authAccounts) {
-      const matchingMember = members.find(
-        (m) =>
-          m.id === acc.id ||
-          (m.username && m.username.toLowerCase() === acc.username.toLowerCase()) ||
-          (m.email && m.email.toLowerCase() === acc.email.toLowerCase()) ||
-          m.name.trim().toLowerCase() === acc.name.trim().toLowerCase()
-      );
+      const matchingMember = members.find((m) => m.id === acc.id);
 
       if (matchingMember) {
         matchedMemberIds.add(matchingMember.id);
@@ -127,7 +121,7 @@ export const AdminDashboardView: React.FC = () => {
       });
     }
 
-    // Include team directory members that were manually added without registering an auth account yet
+    // Include Worship Team directory members that were manually added without registering a login yet
     for (const mem of members) {
       if (!matchedMemberIds.has(mem.id)) {
         items.push({
@@ -291,14 +285,14 @@ export const AdminDashboardView: React.FC = () => {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
-                  Ministry Admin Panel
+                  Worship Team Admin Panel
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40">
-                  Admin Only
+                  Worship Team Only
                 </span>
               </div>
               <p className="text-xs text-[#B8ADA0] mt-1 max-w-2xl leading-relaxed">
-                Reset forgotten member passwords in one click and appoint trusted leaders as Admins.
+                Manage Worship Team accounts separately from the BJC Church App—reset forgotten passwords and appoint Worship Team Admins.
               </p>
             </div>
           </div>

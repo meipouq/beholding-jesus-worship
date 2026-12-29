@@ -406,6 +406,11 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const refreshAdminState = async () => {
     if (!isAuthenticated || !isOnline) return;
     const synced = await AuthService.syncUserRoleFromCloud(currentUser);
+    if (!synced.isValidWorshipMember) {
+      // Clear any leftover BJC Church App session so Worship App stays strictly separate
+      logoutUser();
+      return;
+    }
     setHasAnyAdmin(synced.hasAnyAdmin);
     if (
       synced.role !== currentUser.role ||

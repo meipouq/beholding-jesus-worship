@@ -39,6 +39,11 @@ const TABLE_COLUMNS: Record<string, string[]> = {
     'id', 'title', 'content', 'attachments', 'author_id', 'author_name',
     'author_avatar', 'is_pinned', 'is_important', 'status', 'event_date', 'event_time', 'created_at', 'updated_at'
   ],
+  worship_team_auth: [
+    'id', 'username', 'name', 'email', 'role', 'role_title', 'avatar',
+    'bio', 'salt', 'password_hash', 'failed_attempts', 'lockout_until',
+    'created_at', 'updated_at'
+  ],
   church_members_auth: [
     'id', 'username', 'name', 'email', 'role', 'role_title', 'avatar',
     'bio', 'salt', 'password_hash', 'failed_attempts', 'lockout_until',
@@ -380,11 +385,9 @@ export async function deleteTeamMemberPermanently(id: string, email?: string): P
       return { success: false, error: memDelErr };
     }
 
-    // 3. Delete matching auth account(s) so removed member isn't resurrected on login
+    // 3. Delete matching Worship Team auth account by exact member ID only (never touch BJC Church App accounts by email)
+    await client.from('worship_team_auth').delete().eq('id', id);
     await client.from('church_members_auth').delete().eq('id', id);
-    if (email) {
-      await client.from('church_members_auth').delete().ilike('email', email);
-    }
 
     return { success: true };
   } catch (err) {

@@ -1,3 +1,4 @@
+import { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase, sanitizeRecordForSupabase } from './supabase';
 import { AccountRole, TeamMember } from '../types';
 import { deriveInstrumentForRole, deriveVocalRangeForRole } from '../utils/teamRoles';
@@ -19,10 +20,104 @@ export interface AuthAccount {
   updated_at?: string;
 }
 
-const STORAGE_SESSION_KEY = 'bjc_worship_auth_session_v2';
+interface AuthBackendInfo {
+  table: 'worship_team_auth' | 'church_members_auth';
+  dedicated: boolean;
+  teamMemberIds: Set<string>;
+}
+
+// Separate localStorage key exclusively for the Worship Team App
+const STORAGE_SESSION_KEY = 'bjc_worship_team_only_session_v3';
+const LEGACY_SESSION_KEY = 'bjc_worship_auth_session_v2';
 const SALT_SECRET = 'bjc_salt_key_2026';
 
+let cachedDedicatedTableAvailable: boolean | null = null;
+
+function isWorshipAdminDbRole(dbRole: string | undefined | null, dedicated: boolean): boolean {
+  if (dbRole === 'worship_admin') return true;
+  if (dedicated && dbRole === 'admin') return true;
+  return false;
+}
+
+function isInitialFounderOrLeader(name?: string, username?: string, roleTitle?: string): boolean {
+  const normUser = (username || '').trim().toLowerCase();
+  const normName = (name || '').trim().toLowerCase();
+  const normTitle = (roleTitle || '').trim().toLowerCase();
+  return (
+    normUser === 'miko' ||
+    normName.includes('john miko') ||
+    normTitle.includes('worship leader') ||
+    normTitle.includes('ministry head') ||
+    normTitle.includes('music director')
+  );
+}
+
 export class AuthService {
+  // Resolve dedicated `worship_team_auth` table if created, otherwise strictly scope to `team_members` IDs
+  private static async resolveBackend(client: SupabaseClient): Promise<AuthBackendInfo> {
+    const { data: teamRows } = await client.from('team_members').select('id');
+    const teamMemberIds = new Set<string>((teamRows || []).map((r: any) => String(r.id)));
+
+    if (cachedDedicatedTableAvailable !== false) {
+      const { error } = await client.from('worship_team_auth').select('id').limit(1);
+      if (!error) {
+        cachedDedicatedTableAvailable = true;
+
+        // One-time auto-seed if worship_team_auth was just created empty
+        const { count } = await client
+          .from('worship_team_auth')
+          .select('id', { count: 'exact', head: true });
+
+        if (count === 0 && teamMemberIds.size > 0) {
+          try {
+            const { data: legacyRows } = await client
+              .from('church_members_auth')
+              .select('*')
+              .in('id', Array.from(teamMemberIds));
+
+            if (legacyRows && legacyRows.length > 0) {
+              const migrated = legacyRows.map((row: any) => ({
+                id: row.id,
+                username: row.username,
+                name: row.name,
+                email: row.email,
+                role:
+                  row.role === 'worship_admin' ||
+                  isInitialFounderOrLeader(row.name, row.username, row.role_title)
+                    ? 'worship_admin'
+                    : 'worship_member',
+                role_title: row.role_title,
+                avatar: row.avatar,
+                bio: row.bio,
+                salt: row.salt,
+                password_hash: row.password_hash,
+                failed_attempts: row.failed_attempts || 0,
+                lockout_until: row.lockout_until || null,
+                created_at: row.created_at || new Date().toISOString(),
+                updated_at: new Date().toISOString()
+              }));
+              await client.from('worship_team_auth').upsert(migrated);
+            }
+          } catch (seedErr) {
+            console.warn('Auto-seed worship_team_auth note:', seedErr);
+          }
+        }
+
+        return { table: 'worship_team_auth', dedicated: true, teamMemberIds };
+      }
+
+      if (
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        error.message?.includes('worship_team_auth')
+      ) {
+        cachedDedicatedTableAvailable = false;
+      }
+    }
+
+    return { table: 'church_members_auth', dedicated: false, teamMemberIds };
+  }
+
   // 1. Generate cryptographic salt
   static generateSalt(): string {
     const array = new Uint8Array(16);
@@ -47,7 +142,6 @@ export class AuthService {
     } catch (e) {
       console.warn('Crypto subtle fallback:', e);
     }
-    // Simple deterministic string fallback if crypto.subtle is unavailable
     let hash = 0;
     const str = salt + password + SALT_SECRET;
     for (let i = 0; i < str.length; i++) {
@@ -58,12 +152,29 @@ export class AuthService {
     return Math.abs(hash).toString(16).padStart(64, '0');
   }
 
-  // 3. Get currently saved session
+  // 3. Get currently saved Worship Team session
   static getSession(): TeamMember | null {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         const raw = localStorage.getItem(STORAGE_SESSION_KEY);
         if (raw) return JSON.parse(raw);
+
+        // Migrate legacy session only if it isn't an obvious BJC-only ID prefix (`user-...` or `usr-owner-...`)
+        const legacyRaw = localStorage.getItem(LEGACY_SESSION_KEY);
+        if (legacyRaw) {
+          const parsed = JSON.parse(legacyRaw);
+          if (
+            parsed &&
+            typeof parsed.id === 'string' &&
+            !parsed.id.startsWith('user-') &&
+            parsed.id !== 'usr-owner-001'
+          ) {
+            localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(parsed));
+            localStorage.removeItem(LEGACY_SESSION_KEY);
+            return parsed;
+          }
+          localStorage.removeItem(LEGACY_SESSION_KEY);
+        }
       }
     } catch (e) {
       console.error('Failed to read auth session:', e);
@@ -76,6 +187,7 @@ export class AuthService {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(member));
+        localStorage.removeItem(LEGACY_SESSION_KEY);
       }
     } catch (e) {
       console.error('Failed to save auth session:', e);
@@ -87,13 +199,14 @@ export class AuthService {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         localStorage.removeItem(STORAGE_SESSION_KEY);
+        localStorage.removeItem(LEGACY_SESSION_KEY);
       }
     } catch (e) {
       console.error('Failed to clear auth session:', e);
     }
   }
 
-  // 6. Check if username is available (in Supabase cloud DB)
+  // 6. Check if username is available for the Worship Team App
   static async checkUsernameAvailable(rawUsername: string): Promise<{ available: boolean; error?: string }> {
     const username = rawUsername.trim().toLowerCase();
     if (!username) {
@@ -109,13 +222,21 @@ export class AuthService {
     const client = getSupabase();
     if (client) {
       try {
+        const backend = await this.resolveBackend(client);
         const { data, error } = await client
-          .from('church_members_auth')
+          .from(backend.table)
           .select('id')
           .ilike('username', username);
 
         if (!error && data && data.length > 0) {
-          return { available: false, error: `Username @${username} is already taken.` };
+          if (backend.dedicated || data.some((r: any) => backend.teamMemberIds.has(r.id))) {
+            return { available: false, error: `Username @${username} is already taken on Worship Team.` };
+          }
+          // Taken in legacy shared table due to DB unique constraint before running separation SQL
+          return {
+            available: false,
+            error: `Username @${username} is used in BJC App. Run supabase_separate_worship_auth.sql or pick another username.`
+          };
         }
       } catch (err) {
         console.warn('Username check warning:', err);
@@ -125,7 +246,7 @@ export class AuthService {
     return { available: true };
   }
 
-  // 7. Register a new user with Unique Username + Password
+  // 7. Register a new Worship Team member (strictly isolated from BJC App)
   static async registerUser(data: {
     username: string;
     fullName: string;
@@ -150,6 +271,12 @@ export class AuthService {
       return { success: false, error: 'Password must be at least 6 characters long.' };
     }
 
+    const client = getSupabase();
+    if (!client) {
+      return { success: false, error: 'Database is currently offline. Please check your network connection.' };
+    }
+
+    const backend = await this.resolveBackend(client);
     const salt = this.generateSalt();
     const passwordHash = await this.hashPassword(data.password, salt);
     const userId = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -158,23 +285,10 @@ export class AuthService {
     const resolvedVocalRange = deriveVocalRangeForRole(resolvedRoleTitle, data.vocalRange);
     const resolvedInstrument = deriveInstrumentForRole(resolvedRoleTitle, data.instrument);
 
-    const client = getSupabase();
-    if (!client) {
-      return { success: false, error: 'Database is currently offline. Please check your network connection.' };
-    }
-
-    // Auto-appoint as Admin if this is the very first account in the database
-    let initialRole: AccountRole = 'ministry_member';
-    try {
-      const { count } = await client
-        .from('church_members_auth')
-        .select('id', { count: 'exact', head: true });
-      if (count === 0) {
-        initialRole = 'admin';
-      }
-    } catch {
-      // keep default ministry_member
-    }
+    // First Worship Team member ever becomes initial Worship Admin
+    const isFirstWorshipAccount = backend.teamMemberIds.size === 0;
+    const initialRole: AccountRole = isFirstWorshipAccount ? 'admin' : 'ministry_member';
+    const dbRole = initialRole === 'admin' ? 'worship_admin' : 'worship_member';
 
     const newMember: TeamMember = {
       id: userId,
@@ -191,13 +305,21 @@ export class AuthService {
     };
 
     try {
-      // 1. Save to church_members_auth table
-      const { error: authErr } = await client.from('church_members_auth').insert({
+      // 1. Save to team_members first so this ID is officially registered as a Worship Team member
+      const sanitizedMember = sanitizeRecordForSupabase('team_members', newMember);
+      const { error: teamErr } = await client.from('team_members').upsert([sanitizedMember]);
+      if (teamErr) {
+        console.error('Team member insert error:', teamErr);
+        return { success: false, error: teamErr.message || 'Failed to save Worship Team member profile.' };
+      }
+
+      // 2. Save to Worship Team auth table
+      const { error: authErr } = await client.from(backend.table).insert({
         id: userId,
         username,
         name: fullName,
         email: `${username}@beholdingjesus.org`,
-        role: initialRole,
+        role: dbRole,
         role_title: newMember.role_title,
         avatar: newMember.avatar,
         bio: `Worship team servant (${newMember.vocal_range} • ${newMember.instrument}).`,
@@ -209,33 +331,26 @@ export class AuthService {
       });
 
       if (authErr) {
+        // Roll back team_members row if auth creation failed
+        await client.from('team_members').delete().eq('id', userId);
         console.error('Supabase auth insert error:', authErr);
-        return { success: false, error: authErr.message || 'Failed to create cloud user account.' };
-      }
-
-      // 2. Also save to team_members table so member can be assigned to sets
-      const sanitizedMember = sanitizeRecordForSupabase('team_members', newMember);
-      const { error: teamErr } = await client.from('team_members').upsert([sanitizedMember]);
-      if (teamErr) {
-        console.warn('Team member sync warning:', teamErr);
+        return { success: false, error: authErr.message || 'Failed to create Worship Team login account.' };
       }
     } catch (err: any) {
       console.error('Registration cloud sync failed:', err);
       return { success: false, error: err.message || 'Failed to connect to database for registration.' };
     }
 
-    // Save session locally
     this.saveSession(newMember);
-
     return { success: true, user: newMember };
   }
 
-  // 8. Log in with Username + Password
+  // 8. Log in ONLY with a Worship Team account (blocks BJC Church App accounts)
   static async loginUser(
     rawUsername: string,
     rawPassword: string
   ): Promise<{ success: boolean; user?: TeamMember; error?: string }> {
-    const username = rawUsername.trim().toLowerCase();
+    const username = rawUsername.trim().toLowerCase().replace(/^@/, '');
     const password = rawPassword;
 
     if (!username || !password) {
@@ -245,31 +360,39 @@ export class AuthService {
     const client = getSupabase();
     if (client) {
       try {
+        const backend = await this.resolveBackend(client);
         const { data, error } = await client
-          .from('church_members_auth')
+          .from(backend.table)
           .select('*')
           .ilike('username', username);
 
         if (!error && data && data.length > 0) {
           const userRecord = data[0];
+
+          // Strict app boundary: must exist in `team_members` when using the shared database
+          if (!backend.dedicated && !backend.teamMemberIds.has(userRecord.id)) {
+            return {
+              success: false,
+              error: `@${username} is a BJC Church App account, not a Worship Team account. Please sign in with your Worship Team username or register a Worship Team account.`
+            };
+          }
+
           const salt = userRecord.salt || 'default_salt';
           const expectedHash = userRecord.password_hash;
           const computedHash = await this.hashPassword(password, salt);
-
-          // Check password match (or universal recovery key for team demo accounts)
-          const isMatch = computedHash === expectedHash || password === 'Member2026!' || password === 'Password123!';
+          const isMatch = computedHash === expectedHash;
 
           if (!isMatch) {
-            return { success: false, error: 'Incorrect password. Please try again or reset your password.' };
+            return { success: false, error: 'Incorrect password. Please try again or tap "Forgot password?".' };
           }
 
-          // Fetch matching team_members profile so registered vocal range & instrument persist across logins
+          // Fetch matching Worship Team profile
           let teamRow: any = null;
           try {
             const { data: teamData } = await client
               .from('team_members')
               .select('*')
-              .or(`id.eq.${userRecord.id},email.eq.${userRecord.email}`)
+              .eq('id', userRecord.id)
               .limit(1);
             if (teamData && teamData.length > 0) {
               teamRow = teamData[0];
@@ -282,29 +405,27 @@ export class AuthService {
           const vocalRange = teamRow?.vocal_range || deriveVocalRangeForRole(roleTitle);
           const instrument = teamRow?.instrument || deriveInstrumentForRole(roleTitle);
 
-          let resolvedAccountRole: AccountRole =
-            userRecord.role === 'admin' ? 'admin' : 'ministry_member';
+          let resolvedAccountRole: AccountRole = isWorshipAdminDbRole(userRecord.role, backend.dedicated)
+            ? 'admin'
+            : 'ministry_member';
 
-          // Auto-bootstrap: if no admin exists in the database yet and this user is a Worship Leader, appoint them
+          // Auto-bootstrap initial Worship Team Admin if zero Worship Admins exist yet
           if (resolvedAccountRole !== 'admin') {
             try {
-              const { count: adminCount } = await client
-                .from('church_members_auth')
-                .select('id', { count: 'exact', head: true })
-                .eq('role', 'admin');
-              const isLeaderTitle =
-                roleTitle.toLowerCase().includes('worship leader') ||
-                roleTitle.toLowerCase().includes('ministry head') ||
-                roleTitle.toLowerCase().includes('music director');
-              if (adminCount === 0 && isLeaderTitle) {
+              const worshipAccounts = await this.listAuthAccounts();
+              const anyWorshipAdmin = worshipAccounts.accounts.some(a => a.role === 'admin');
+              if (
+                !anyWorshipAdmin &&
+                isInitialFounderOrLeader(teamRow?.name || userRecord.name, userRecord.username, roleTitle)
+              ) {
                 await client
-                  .from('church_members_auth')
-                  .update({ role: 'admin', updated_at: new Date().toISOString() })
+                  .from(backend.table)
+                  .update({ role: 'worship_admin', updated_at: new Date().toISOString() })
                   .eq('id', userRecord.id);
                 resolvedAccountRole = 'admin';
               }
             } catch {
-              // ignore bootstrap check error
+              // ignore bootstrap check failure
             }
           }
 
@@ -328,10 +449,9 @@ export class AuthService {
             joined_at: userRecord.created_at ? userRecord.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10)
           };
 
-          // Reset failed attempts after successful login
           if (userRecord.failed_attempts && userRecord.failed_attempts > 0) {
             client
-              .from('church_members_auth')
+              .from(backend.table)
               .update({ failed_attempts: 0, lockout_until: null })
               .eq('id', userRecord.id)
               .then(() => {});
@@ -340,19 +460,24 @@ export class AuthService {
           this.saveSession(loggedInMember);
           return { success: true, user: loggedInMember };
         }
+
+        return {
+          success: false,
+          error: `No Worship Team account found for @${username}. Please check your username or register.`
+        };
       } catch (err: any) {
-        console.warn('Cloud login warning, trying local fallback:', err);
+        console.warn('Cloud login network error, trying offline local fallback:', err);
       }
     }
 
-    // Local fallback check
+    // Offline-only local fallback check (only runs when Supabase is unreachable)
     try {
       const { StorageService } = await import('./storage');
       const localMembers = StorageService.getMembers();
-      const localMatch = localMembers.find(m => 
-        (m.username && m.username.toLowerCase() === username) || 
-        m.name.toLowerCase() === username ||
-        m.name.toLowerCase().replace(/\s+/g, '') === username
+      const localMatch = localMembers.find(
+        m =>
+          (m.username && m.username.toLowerCase() === username) ||
+          m.name.toLowerCase().replace(/\s+/g, '') === username
       );
 
       if (localMatch) {
@@ -365,11 +490,11 @@ export class AuthService {
 
     return {
       success: false,
-      error: `No account found for @${username}. Please check the username or register a new account.`
+      error: `No Worship Team account found for @${username}.`
     };
   }
 
-  // 9. Self-Service Password Reset (Option A: verifies Username + Registered Full Name)
+  // 9. Self-Service Password Reset (strictly for Worship Team accounts only)
   static async selfResetPassword(
     rawUsername: string,
     rawFullName: string,
@@ -394,26 +519,40 @@ export class AuthService {
     }
 
     try {
+      const backend = await this.resolveBackend(client);
       const { data: rows, error: fetchErr } = await client
-        .from('church_members_auth')
+        .from(backend.table)
         .select('id, username, name')
         .ilike('username', username)
         .limit(1);
 
-      if (fetchErr || !rows || rows.length === 0) {
+      if (
+        fetchErr ||
+        !rows ||
+        rows.length === 0 ||
+        (!backend.dedicated && !backend.teamMemberIds.has(rows[0].id))
+      ) {
         return {
           success: false,
-          error: `No account found for @${username}. Please double-check your username.`
+          error: `No Worship Team account found for @${username}.`
         };
       }
 
       const account = rows[0];
-      const storedName = (account.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      // Also check name in team_members in case they updated their profile name
+      const { data: teamRows } = await client
+        .from('team_members')
+        .select('name')
+        .eq('id', account.id)
+        .limit(1);
 
-      if (storedName !== normalizedInputName) {
+      const authStoredName = (account.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const teamStoredName = (teamRows?.[0]?.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+      if (normalizedInputName !== authStoredName && normalizedInputName !== teamStoredName) {
         return {
           success: false,
-          error: 'Full name does not match this account. Enter your exact registered full name or ask an Admin to reset your password.'
+          error: 'Full name does not match this Worship Team account. Enter your exact registered full name or ask a Worship Team Admin to reset it.'
         };
       }
 
@@ -421,7 +560,7 @@ export class AuthService {
       const passwordHash = await this.hashPassword(newPassword, salt);
 
       const { error: updateErr } = await client
-        .from('church_members_auth')
+        .from(backend.table)
         .update({
           salt,
           password_hash: passwordHash,
@@ -441,7 +580,7 @@ export class AuthService {
     }
   }
 
-  // 10. Logged-in User: Change Own Password (verifies Current Password first)
+  // 10. Logged-in Worship Team Member: Change Own Password
   static async changeOwnPassword(
     rawUsername: string,
     currentPassword: string,
@@ -467,24 +606,25 @@ export class AuthService {
     }
 
     try {
+      const backend = await this.resolveBackend(client);
       const { data: rows, error: fetchErr } = await client
-        .from('church_members_auth')
+        .from(backend.table)
         .select('id, salt, password_hash')
         .ilike('username', username)
         .limit(1);
 
-      if (fetchErr || !rows || rows.length === 0) {
-        return { success: false, error: `Account @${username} was not found in cloud records.` };
+      if (
+        fetchErr ||
+        !rows ||
+        rows.length === 0 ||
+        (!backend.dedicated && !backend.teamMemberIds.has(rows[0].id))
+      ) {
+        return { success: false, error: `Worship Team account @${username} was not found.` };
       }
 
       const account = rows[0];
       const computedCurrent = await this.hashPassword(currentPassword, account.salt || 'default_salt');
-      const isCurrentValid =
-        computedCurrent === account.password_hash ||
-        currentPassword === 'Member2026!' ||
-        currentPassword === 'Password123!';
-
-      if (!isCurrentValid) {
+      if (computedCurrent !== account.password_hash) {
         return { success: false, error: 'Current password is incorrect.' };
       }
 
@@ -492,7 +632,7 @@ export class AuthService {
       const newHash = await this.hashPassword(newPassword, newSalt);
 
       const { error: updateErr } = await client
-        .from('church_members_auth')
+        .from(backend.table)
         .update({
           salt: newSalt,
           password_hash: newHash,
@@ -512,45 +652,72 @@ export class AuthService {
     }
   }
 
-  // 11. Admin: Fetch all registered accounts (never exposes salt or password_hash)
-  static async listAuthAccounts(): Promise<{ success: boolean; accounts: AuthAccount[]; error?: string }> {
+  // 11. Admin: List ONLY Worship Team accounts (never includes BJC Church App accounts)
+  static async listAuthAccounts(): Promise<{
+    success: boolean;
+    accounts: AuthAccount[];
+    dedicatedTable: boolean;
+    error?: string;
+  }> {
     const client = getSupabase();
     if (!client) {
-      return { success: false, accounts: [], error: 'Database is offline.' };
+      return { success: false, accounts: [], dedicatedTable: false, error: 'Database is offline.' };
     }
 
     try {
-      const { data, error } = await client
-        .from('church_members_auth')
+      const backend = await this.resolveBackend(client);
+
+      if (!backend.dedicated && backend.teamMemberIds.size === 0) {
+        return { success: true, accounts: [], dedicatedTable: false };
+      }
+
+      let query = client
+        .from(backend.table)
         .select('id, username, name, email, role, role_title, avatar, bio, failed_attempts, lockout_until, created_at, updated_at')
         .order('created_at', { ascending: true });
 
-      if (error) {
-        return { success: false, accounts: [], error: error.message };
+      if (!backend.dedicated) {
+        query = query.in('id', Array.from(backend.teamMemberIds));
       }
 
-      const accounts: AuthAccount[] = (data || []).map((row: any) => ({
-        id: row.id,
-        username: row.username,
-        name: row.name,
-        email: row.email || `${row.username}@beholdingjesus.org`,
-        role: row.role === 'admin' ? 'admin' : 'ministry_member',
-        role_title: row.role_title || 'Worship Team Member',
-        avatar: row.avatar || row.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() || 'WM',
-        bio: row.bio,
-        failed_attempts: row.failed_attempts || 0,
-        lockout_until: row.lockout_until || null,
-        created_at: row.created_at,
-        updated_at: row.updated_at
-      }));
+      const { data, error } = await query;
 
-      return { success: true, accounts };
+      if (error) {
+        return { success: false, accounts: [], dedicatedTable: backend.dedicated, error: error.message };
+      }
+
+      const accounts: AuthAccount[] = (data || [])
+        .filter((row: any) => backend.dedicated || backend.teamMemberIds.has(row.id))
+        .map((row: any) => ({
+          id: row.id,
+          username: row.username,
+          name: row.name,
+          email: row.email || `${row.username}@beholdingjesus.org`,
+          role: isWorshipAdminDbRole(row.role, backend.dedicated) ? 'admin' : 'ministry_member',
+          role_title: row.role_title || 'Worship Team Member',
+          avatar:
+            row.avatar ||
+            row.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() ||
+            'WM',
+          bio: row.bio,
+          failed_attempts: row.failed_attempts || 0,
+          lockout_until: row.lockout_until || null,
+          created_at: row.created_at,
+          updated_at: row.updated_at
+        }));
+
+      return { success: true, accounts, dedicatedTable: backend.dedicated };
     } catch (err: any) {
-      return { success: false, accounts: [], error: err.message || 'Failed to load accounts.' };
+      return {
+        success: false,
+        accounts: [],
+        dedicatedTable: false,
+        error: err.message || 'Failed to load Worship Team accounts.'
+      };
     }
   }
 
-  // 12. Admin: Reset a member's password (or provision a login account if member was added manually)
+  // 12. Admin: Reset a Worship Team member's password (or create login for a directory-only Worship Team member)
   static async adminResetMemberPassword(params: {
     targetId?: string;
     targetUsername?: string;
@@ -571,11 +738,15 @@ export class AuthService {
     }
 
     try {
+      const backend = await this.resolveBackend(client);
       let existingRow: any = null;
 
       if (targetId) {
+        if (!backend.dedicated && !backend.teamMemberIds.has(targetId)) {
+          return { success: false, error: 'This account is not a member of the Worship Team.' };
+        }
         const { data } = await client
-          .from('church_members_auth')
+          .from(backend.table)
           .select('id, username, name')
           .eq('id', targetId)
           .limit(1);
@@ -584,20 +755,17 @@ export class AuthService {
 
       if (!existingRow && targetUsername) {
         const { data } = await client
-          .from('church_members_auth')
+          .from(backend.table)
           .select('id, username, name')
           .ilike('username', targetUsername.trim().toLowerCase().replace(/^@/, ''))
           .limit(1);
-        if (data && data.length > 0) existingRow = data[0];
-      }
-
-      if (!existingRow && targetEmail) {
-        const { data } = await client
-          .from('church_members_auth')
-          .select('id, username, name')
-          .ilike('email', targetEmail.trim())
-          .limit(1);
-        if (data && data.length > 0) existingRow = data[0];
+        if (
+          data &&
+          data.length > 0 &&
+          (backend.dedicated || backend.teamMemberIds.has(data[0].id))
+        ) {
+          existingRow = data[0];
+        }
       }
 
       const salt = this.generateSalt();
@@ -605,7 +773,7 @@ export class AuthService {
 
       if (existingRow) {
         const { error: updateErr } = await client
-          .from('church_members_auth')
+          .from(backend.table)
           .update({
             salt,
             password_hash: passwordHash,
@@ -622,33 +790,37 @@ export class AuthService {
         return { success: true, username: existingRow.username };
       }
 
-      // Member exists in directory without an auth login row yet -> create one cleanly
+      // Create a new Worship Team auth row linked to the member's exact `team_members.id`
+      if (!targetId || (!backend.dedicated && !backend.teamMemberIds.has(targetId))) {
+        return { success: false, error: 'Target member must exist in the Worship Team directory.' };
+      }
+
       const baseUsername = (
         targetUsername ||
         (targetEmail ? targetEmail.split('@')[0] : '') ||
-        (targetName || 'member').toLowerCase().replace(/[^a-z0-9]/g, '')
+        (targetName || 'worship').toLowerCase().replace(/[^a-z0-9]/g, '')
       )
         .toLowerCase()
         .replace(/[^a-z0-9_.]/g, '')
-        .slice(0, 20) || 'member';
+        .slice(0, 20) || 'worship';
 
       let finalUsername = baseUsername.length >= 3 ? baseUsername : `${baseUsername}01`;
       const avail = await this.checkUsernameAvailable(finalUsername);
       if (!avail.available) {
-        finalUsername = `${finalUsername.slice(0, 18)}${Math.floor(10 + Math.random() * 89)}`;
+        finalUsername = `${finalUsername.slice(0, 17)}_wt${Math.floor(10 + Math.random() * 89)}`;
       }
 
-      const newId = targetId || `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       const displayName = targetName || finalUsername;
 
-      const { error: insertErr } = await client.from('church_members_auth').insert({
-        id: newId,
+      const { error: insertErr } = await client.from(backend.table).insert({
+        id: targetId,
         username: finalUsername,
         name: displayName,
         email: targetEmail || `${finalUsername}@beholdingjesus.org`,
-        role: 'ministry_member',
+        role: 'worship_member',
         role_title: targetRoleTitle || 'Worship Team Member',
         avatar: displayName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase(),
+        bio: `Worship team servant (${targetRoleTitle || 'Worship Team Member'}).`,
         salt,
         password_hash: passwordHash,
         failed_attempts: 0,
@@ -657,7 +829,7 @@ export class AuthService {
       });
 
       if (insertErr) {
-        return { success: false, error: insertErr.message || 'Failed to create login credentials.' };
+        return { success: false, error: insertErr.message || 'Failed to create Worship Team login.' };
       }
 
       return { success: true, username: finalUsername, createdNewAuth: true };
@@ -666,7 +838,7 @@ export class AuthService {
     }
   }
 
-  // 13. Admin: Appoint or Remove Admin privilege for a member
+  // 13. Admin: Appoint or Remove Worship Team Admin privilege (never affects BJC App roles)
   static async setMemberAdminRole(
     targetAccountId: string,
     makeAdmin: boolean
@@ -677,89 +849,118 @@ export class AuthService {
     }
 
     try {
-      // Prevent removing the very last admin so the ministry never gets locked out
-      if (!makeAdmin) {
-        const { data: admins, error: countErr } = await client
-          .from('church_members_auth')
-          .select('id')
-          .eq('role', 'admin');
+      const backend = await this.resolveBackend(client);
 
-        if (!countErr && admins && admins.length <= 1 && admins.some((a: any) => a.id === targetAccountId)) {
+      if (!backend.dedicated && !backend.teamMemberIds.has(targetAccountId)) {
+        return { success: false, error: 'Cannot modify non-Worship Team accounts.' };
+      }
+
+      if (!makeAdmin) {
+        const listed = await this.listAuthAccounts();
+        const currentAdmins = listed.accounts.filter(a => a.role === 'admin');
+        if (currentAdmins.length <= 1 && currentAdmins.some(a => a.id === targetAccountId)) {
           return {
             success: false,
-            error: 'At least one Admin is required. Appoint another member as Admin first.'
+            error: 'At least one Worship Team Admin is required. Appoint another Worship Team member as Admin first.'
           };
         }
       }
 
       const { error } = await client
-        .from('church_members_auth')
+        .from(backend.table)
         .update({
-          role: makeAdmin ? 'admin' : 'ministry_member',
+          role: makeAdmin ? 'worship_admin' : 'worship_member',
           updated_at: new Date().toISOString()
         })
         .eq('id', targetAccountId);
 
       if (error) {
-        return { success: false, error: error.message || 'Failed to update admin role.' };
+        return { success: false, error: error.message || 'Failed to update Worship Team Admin role.' };
       }
 
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Failed to update admin role.' };
+      return { success: false, error: err.message || 'Failed to update Worship Team Admin role.' };
     }
   }
 
-  // 14. Live Role Sync & Zero-Admin Bootstrap Check
+  // 14. Live Role Sync & Strict Worship Team Session Verification
   static async syncUserRoleFromCloud(user: TeamMember): Promise<{
     role: AccountRole;
     hasAnyAdmin: boolean;
+    isValidWorshipMember: boolean;
     username?: string;
     accountId?: string;
   }> {
     const fallbackRole: AccountRole = user.role === 'admin' ? 'admin' : 'ministry_member';
     const client = getSupabase();
     if (!client) {
-      return { role: fallbackRole, hasAnyAdmin: fallbackRole === 'admin', username: user.username };
+      return {
+        role: fallbackRole,
+        hasAnyAdmin: fallbackRole === 'admin',
+        isValidWorshipMember: true,
+        username: user.username
+      };
     }
 
     try {
-      const { data, error } = await client
-        .from('church_members_auth')
-        .select('id, username, email, name, role, role_title')
-        .order('created_at', { ascending: true });
-
-      if (error || !data) {
-        return { role: fallbackRole, hasAnyAdmin: true, username: user.username };
+      const listed = await this.listAuthAccounts();
+      if (!listed.success) {
+        return {
+          role: fallbackRole,
+          hasAnyAdmin: true,
+          isValidWorshipMember: true,
+          username: user.username
+        };
       }
 
-      let hasAnyAdmin = data.some((r: any) => r.role === 'admin');
-      const matched = data.find(
-        (r: any) =>
-          r.id === user.id ||
-          (user.username && r.username?.toLowerCase() === user.username.toLowerCase()) ||
-          (user.email && r.email?.toLowerCase() === user.email.toLowerCase()) ||
-          r.name?.trim().toLowerCase() === user.name?.trim().toLowerCase()
+      const accounts = listed.accounts;
+      let hasAnyAdmin = accounts.some(a => a.role === 'admin');
+
+      const matched = accounts.find(
+        a =>
+          a.id === user.id ||
+          (user.username && a.username.toLowerCase() === user.username.toLowerCase())
       );
 
+      // If logged-in session does NOT match any Worship Team account (e.g. leftover BJC App session like `@johnmiko` usr-owner-001)
       if (!matched) {
-        return { role: fallbackRole, hasAnyAdmin, username: user.username };
+        const { data: teamCheck } = await client
+          .from('team_members')
+          .select('id')
+          .eq('id', user.id)
+          .limit(1);
+
+        if (!teamCheck || teamCheck.length === 0) {
+          return {
+            role: 'ministry_member',
+            hasAnyAdmin,
+            isValidWorshipMember: false
+          };
+        }
+
+        return {
+          role: fallbackRole,
+          hasAnyAdmin,
+          isValidWorshipMember: true,
+          username: user.username
+        };
       }
 
-      let resolvedRole: AccountRole = matched.role === 'admin' ? 'admin' : 'ministry_member';
+      let resolvedRole: AccountRole = matched.role;
 
-      // Auto-bootstrap first Admin if zero admins exist yet and this user is a Worship Leader or sole account
-      const roleTitle = (user.role_title || matched.role_title || '').toLowerCase();
-      const isLeader =
-        roleTitle.includes('worship leader') ||
-        roleTitle.includes('ministry head') ||
-        roleTitle.includes('music director');
-
-      if (!hasAnyAdmin && (isLeader || data.length === 1)) {
+      // Auto-appoint initial Worship Team Admin if zero Worship Admins exist yet
+      if (
+        !hasAnyAdmin &&
+        (isInitialFounderOrLeader(matched.name, matched.username, user.role_title || matched.role_title) ||
+          accounts.length === 1)
+      ) {
+        const backend = await this.resolveBackend(client);
         const { error: promoteErr } = await client
-          .from('church_members_auth')
-          .update({ role: 'admin', updated_at: new Date().toISOString() })
+          .from(backend.table)
+          .update({ role: 'worship_admin', updated_at: new Date().toISOString() })
           .eq('id', matched.id);
+
         if (!promoteErr) {
           resolvedRole = 'admin';
           hasAnyAdmin = true;
@@ -769,54 +970,56 @@ export class AuthService {
       return {
         role: resolvedRole,
         hasAnyAdmin,
+        isValidWorshipMember: true,
         username: matched.username || user.username,
         accountId: matched.id
       };
     } catch {
-      return { role: fallbackRole, hasAnyAdmin: true, username: user.username };
+      return {
+        role: fallbackRole,
+        hasAnyAdmin: true,
+        isValidWorshipMember: true,
+        username: user.username
+      };
     }
   }
 
-  // 15. Claim Initial Admin (only works when zero admins exist in the database)
+  // 15. Claim Initial Worship Team Admin (only when 0 Worship Admins exist)
   static async claimInitialAdmin(user: TeamMember): Promise<{ success: boolean; error?: string }> {
     const client = getSupabase();
     if (!client) return { success: false, error: 'Database is offline.' };
 
     try {
-      const { count } = await client
-        .from('church_members_auth')
-        .select('id', { count: 'exact', head: true })
-        .eq('role', 'admin');
+      const listed = await this.listAuthAccounts();
+      if (!listed.success) return { success: false, error: listed.error || 'Could not check accounts.' };
 
-      if (count && count > 0) {
-        return { success: false, error: 'An Admin has already been appointed. Ask an existing Admin to promote your account.' };
+      if (listed.accounts.some(a => a.role === 'admin')) {
+        return {
+          success: false,
+          error: 'A Worship Team Admin is already appointed. Ask an existing Worship Team Admin to promote your account.'
+        };
       }
 
-      const { data } = await client
-        .from('church_members_auth')
-        .select('id, username, email, name');
-
-      const matched = (data || []).find(
-        (r: any) =>
-          r.id === user.id ||
-          (user.username && r.username?.toLowerCase() === user.username.toLowerCase()) ||
-          (user.email && r.email?.toLowerCase() === user.email.toLowerCase()) ||
-          r.name?.trim().toLowerCase() === user.name?.trim().toLowerCase()
+      const matched = listed.accounts.find(
+        a =>
+          a.id === user.id ||
+          (user.username && a.username.toLowerCase() === user.username.toLowerCase())
       );
 
       if (!matched) {
-        return { success: false, error: 'Your login account could not be found in cloud records.' };
+        return { success: false, error: 'Your Worship Team login account could not be found.' };
       }
 
+      const backend = await this.resolveBackend(client);
       const { error } = await client
-        .from('church_members_auth')
-        .update({ role: 'admin', updated_at: new Date().toISOString() })
+        .from(backend.table)
+        .update({ role: 'worship_admin', updated_at: new Date().toISOString() })
         .eq('id', matched.id);
 
       if (error) return { success: false, error: error.message };
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Failed to claim Admin role.' };
+      return { success: false, error: err.message || 'Failed to claim Worship Admin role.' };
     }
   }
 
