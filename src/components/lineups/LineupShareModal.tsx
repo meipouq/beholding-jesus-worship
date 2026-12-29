@@ -78,7 +78,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
       text += `👥 Vocal Team: ${lineup.assigned_vocalists.map(v => v.name).join(', ')}\n`;
     }
     if (lineup.assigned_musicians && lineup.assigned_musicians.length > 0) {
-      text += `🎸 Band: ${lineup.assigned_musicians.map(m => `${m.name} (${m.instrument})`).join(', ')}\n`;
+      text += `🎸 Band & media: ${lineup.assigned_musicians.map(m => `${m.name} (${m.instrument})`).join(', ')}\n`;
     }
 
     text += `\n━━━━━━━━━━━━━━━━━━━━\n`;
@@ -712,7 +712,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
                     {lineup.assigned_musicians && lineup.assigned_musicians.length > 0 && (
                       <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', textTransform: 'uppercase', color: isDark ? '#E5AF45' : '#92400E', lineHeight: '24px', marginRight: '6px' }}>
-                          🎸 BAND:
+                          🎸 BAND &amp; MEDIA
                         </span>
                         {lineup.assigned_musicians.map((m) => (
                           <span

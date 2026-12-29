@@ -86,7 +86,7 @@ export const LineupPrintModal: React.FC<LineupPrintModalProps> = ({ lineup, onCl
             <div>
               {lineup.assigned_musicians && lineup.assigned_musicians.length > 0 && (
                 <div>
-                  <span className="font-bold text-stone-700 uppercase block mb-1">Band & Rhythm Section:</span>
+                  <span className="font-bold text-stone-700 uppercase block mb-1">Band &amp; media</span>
                   <p className="text-stone-700">
                     {lineup.assigned_musicians.map(m => `${m.name} (${m.instrument})`).join(', ')}
                   </p>

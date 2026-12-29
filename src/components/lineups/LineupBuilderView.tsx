@@ -1,11 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Verified } from '../common/RoleIdentity';
+import { Panel, TeamPicker } from './LineupSections';
 import {
   Calendar,
-  Clock,
-  User,
   Users,
-  Music,
   Music2,
   Plus,
   Play,
@@ -23,13 +20,10 @@ import {
   Sparkles,
   Search,
   X,
-  Mic,
   ChevronDown,
   ChevronUp,
-  FileSpreadsheet,
   Share2,
   Send,
-  Check,
   Wand2,
   Loader2,
   RotateCcw
@@ -81,7 +75,10 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   const existingLineup = lineups.find(l => l.id === (lineupId || currentLineupId));
 
   const [title, setTitle] = useState(existingLineup?.title || 'Sunday Worship Service');
-  const [serviceDate, setServiceDate] = useState(existingLineup?.service_date || new Date().toISOString().slice(0, 10));
+  const [serviceDate, setServiceDate] = useState(() => {
+    const now = new Date();
+    return existingLineup?.service_date || new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  });
   const [serviceTime, setServiceTime] = useState(existingLineup?.service_time || '9:00 AM');
   // Valid member ID set to prevent invisible/ghost IDs (e.g. auth user IDs not in team_members) from inflating counters
   const validMemberIds = new Set(members.map(m => m.id));
@@ -95,20 +92,22 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           .filter(id => validMemberIds.has(id));
         if (valid.length > 0) return Array.from(new Set(valid)).slice(0, 3);
       }
-      if (targetLineup.worship_leader_id && validMemberIds.has(targetLineup.worship_leader_id)) {
-        return [targetLineup.worship_leader_id];
-      }
+      // Cloud records retain the primary ID and a formatted list of names.
+      const primary = members.find(m => m.id === targetLineup.worship_leader_id);
       if (targetLineup.worship_leader_name) {
         const nameTokens = targetLineup.worship_leader_name
-          .split(/[,&]/)
+          .split(/, | & /)
           .map(s => s.trim().toLowerCase())
           .filter(Boolean);
-        const matched = nameTokens
-          .map(tok => members.find(m => m.name.trim().toLowerCase() === tok)?.id)
-          .filter((id): id is string => Boolean(id));
-        if (matched.length > 0) return Array.from(new Set(matched)).slice(0, 3);
+        if (primary && nameTokens[0] !== primary.name.trim().toLowerCase()) return [primary.id];
+        const matched = primary ? [primary.id] : [];
+        for (const token of nameTokens.slice(primary ? 1 : 0)) {
+          const matches = members.filter(m => m.name.trim().toLowerCase() === token);
+          if (matches.length === 1) matched.push(matches[0].id);
+        }
+        return Array.from(new Set(matched)).slice(0, 3);
       }
-      return [];
+      return primary ? [primary.id] : [];
     }
 
     // New lineup: pre-select currentUser only if they exist in team_members (by ID or exact name)
@@ -122,7 +121,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     const list = ids
       .map(id => members.find(m => m.id === id))
       .filter((m): m is NonNullable<typeof m> => Boolean(m));
-    if (list.length === 0) return currentUser.name;
+    if (list.length === 0) return '';
     if (list.length === 1) return list[0].name;
     if (list.length === 2) return `${list[0].name} & ${list[1].name}`;
     return `${list[0].name}, ${list[1].name} & ${list[2].name}`;
@@ -140,9 +139,14 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     if (existingLineup?.assigned_vocalists) {
       return existingLineup.assigned_vocalists.map(v => v.id).filter(id => validMemberIds.has(id));
     }
-    return validMemberIds.has(currentUser.id) ? [currentUser.id] : [];
+    return members.some(m => m.id === currentUser.id && m.vocal_range !== 'Instrumentalist') ? [currentUser.id] : [];
   });
   const activeVocalistIds = selectedVocalistIds.filter(id => validMemberIds.has(id));
+
+  const [crew, setCrew] = useState<ServiceLineup['assigned_musicians']>(existingLineup?.assigned_musicians || []);
+  const crewIds = crew.map(m => m.id);
+  const teamSize = new Set([...activeLeaderIds, ...activeVocalistIds, ...crewIds]).size;
+  const teamSummary = teamSize + (teamSize === 1 ? ' person' : ' people') + ' · Led by ' + formatLeaderNames(activeLeaderIds);
 
   // Expanded song rows
   const [expandedSongId, setExpandedSongId] = useState<string | null>(null);
@@ -175,6 +179,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         setServiceDate(existingLineup.service_date);
         setServiceTime(existingLineup.service_time);
         setSelectedLeaderIds(resolveLeaderIds(existingLineup));
+        setCrew(existingLineup.assigned_musicians || []);
         setTheme(existingLineup.theme || '');
         setNotes(existingLineup.notes || '');
         setStatus(existingLineup.status);
@@ -225,7 +230,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       worship_leader_name: formatLeaderNames(activeLeaderIds),
       worship_leaders: worshipLeadersData,
       assigned_vocalists: assignedVocalists,
-      assigned_musicians: existingLineup?.assigned_musicians || [],
+      assigned_musicians: crew,
       status,
       theme: theme.trim() || undefined,
       notes: notes.trim() || undefined,
@@ -305,14 +310,22 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     saveLineup(saved, false);
   };
 
-  // Toggle vocalist selection
-  const toggleVocalist = (id: string) => {
-    let nextVocalistIds: string[];
-    if (activeVocalistIds.includes(id)) {
-      nextVocalistIds = activeVocalistIds.filter(vId => vId !== id);
-    } else {
-      nextVocalistIds = [...activeVocalistIds, id];
-    }
+  // Preserve the stored instrument and any older assignments outside the current directory.
+  const changeCrew = (ids: string[]) => {
+    const next = ids.flatMap(id => {
+      const stored = crew.find(p => p.id === id);
+      if (stored) return [stored];
+      const member = members.find(m => m.id === id);
+      return member ? [{
+        id, name: member.name, avatar: member.avatar,
+        instrument: member.instrument || member.role_title
+      }] : [];
+    });
+    setCrew(next);
+    saveLineup(getWorkingLineup(lineupSongs, { assigned_musicians: next }), false);
+  };
+
+  const changeVocalists = (nextVocalistIds: string[]) => {
     setSelectedVocalistIds(nextVocalistIds);
 
     const updatedVocalists = members
@@ -329,18 +342,8 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     saveLineup(saved, false);
   };
 
-  // Toggle worship leader selection (maximum 3)
-  const toggleLeader = (id: string) => {
-    let nextLeaderIds: string[];
-    if (activeLeaderIds.includes(id)) {
-      nextLeaderIds = activeLeaderIds.filter(lId => lId !== id);
-    } else {
-      if (activeLeaderIds.length >= 3) {
-        // Enforce maximum 3 worship leaders
-        return;
-      }
-      nextLeaderIds = [...activeLeaderIds, id];
-    }
+  const changeLeaders = (nextLeaderIds: string[]) => {
+    if (nextLeaderIds.length > 3) return;
     setSelectedLeaderIds(nextLeaderIds);
 
     const worshipLeadersData = nextLeaderIds
@@ -379,6 +382,10 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
 
   // Save Draft or Publish
   const handleSave = (newStatus: 'draft' | 'published') => {
+    if (!serviceDate) {
+      alert('Choose a service date first.');
+      return;
+    }
     if (newStatus === 'published' && activeLeaderIds.length === 0) {
       alert('Please select at least 1 Worship Leader before publishing.');
       return;
@@ -500,7 +507,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   };
 
   return (
-    <div className="space-y-5 pb-20 md:pb-8 max-w-3xl mx-auto text-[#FFF5E6]">
+    <div className="plan-page space-y-4 max-w-3xl mx-auto text-[#FFF5E6]">
       {/* Top Header Row with Circle Back Button & Utility Actions */}
       <div className="flex items-center justify-between">
         <button
@@ -560,45 +567,24 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         </div>
       </div>
 
-      {/* Center Sacred Cross, Lineups Title & Italic Subtitle */}
-      <div className="text-center space-y-0.5 pt-1 pb-2">
-        <div className="flex items-center justify-center gap-3">
-          <span className="w-10 h-[1px] bg-gradient-to-r from-transparent to-[#E5AF45]/60" />
-          <span className="text-[#E5AF45] text-xl font-serif leading-none select-none">†</span>
-          <span className="w-10 h-[1px] bg-gradient-to-l from-transparent to-[#E5AF45]/60" />
+      <div className="plan-heading">
+        <div>
+          <small>Service planning</small>
+          <h1>{lineupId ? 'Edit lineup' : 'New lineup'}</h1>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-serif text-[#FFF5E6] tracking-tight">
-          Lineups
-        </h1>
-        <p className="font-serif italic text-xs sm:text-sm text-[#B8ADA0] tracking-wide">
-          Plan. Worship. Serve.
-        </p>
+        <span>{status}</span>
       </div>
 
       {/* BGJC AI Lineup Suggester Assistant */}
       <div className="rounded-3xl border border-[#E5AF45]/40 bg-gradient-to-br from-[#211C17] via-[#181510] to-[#14110D] shadow-[0_4px_20px_rgba(229,175,69,0.08)] overflow-hidden transition-all">
         <button
           type="button"
+          aria-expanded={isAiOpen}
           onClick={() => setIsAiOpen((prev) => !prev)}
           className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#29231C]/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#FFC85C] to-[#D69F35] text-[#100E0B] flex items-center justify-center shrink-0 shadow-sm">
-              <Wand2 className="w-4 h-4 stroke-[2.4]" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs sm:text-sm font-black text-[#FFF5E6] tracking-tight">
-                  BGJC AI Lineup Builder
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E5AF45]/15 text-[#E5AF45] border border-[#E5AF45]/30">
-                  Prompt to Create
-                </span>
-              </div>
-              <p className="text-[11px] text-[#B8ADA0] truncate mt-0.5">
-                Describe your theme, leaders, or song count & let AI build the setlist
-              </p>
-            </div>
+          <div className="flex items-center gap-3 text-sm font-semibold text-[#F6C66E]">
+            <Wand2 className="w-4 h-4" /> BGJC AI Lineup Builder
           </div>
           {isAiOpen ? (
             <ChevronUp className="w-4 h-4 text-[#E5AF45] shrink-0" />
@@ -637,7 +623,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
               {[
                 'Sunday 4-song balanced set, fresh songs',
                 'Thanksgiving & Praise Sunday, 4 songs',
-                'Solemn Prayer & Surrender worship set'
+                'Solemn Prayer & Surrender worship set',
               ].map((preset) => (
                 <button
                   key={preset}
@@ -696,16 +682,12 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-black text-[#FFF5E6]">
-                        {aiSuggestion.suggestedTitle}
-                      </span>
+                      <span className="text-xs font-black text-[#FFF5E6]">{aiSuggestion.suggestedTitle}</span>
                       <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#29231C] text-[#E5AF45] border border-[#E5AF45]/30">
                         {aiSuggestion.engine === 'gemini' ? 'BGJC AI • Gemini' : 'BGJC AI Smart Match'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#B8ADA0] mt-0.5">
-                      {aiSuggestion.summary}
-                    </p>
+                    <p className="text-[11px] text-[#B8ADA0] mt-0.5">{aiSuggestion.summary}</p>
                   </div>
                   <button
                     type="button"
@@ -727,9 +709,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[10px] font-black text-[#E5AF45]">#{idx + 1}</span>
-                          <span className="text-xs font-bold text-[#FFF5E6] truncate">
-                            {item.song.title}
-                          </span>
+                          <span className="text-xs font-bold text-[#FFF5E6] truncate">{item.song.title}</span>
                           <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#211C17] text-[#B8ADA0] border border-[#393027]">
                             {item.category}
                           </span>
@@ -776,545 +756,311 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
         )}
       </div>
 
-      {/* Organized 3-Step Form Cards */}
-      <div className="space-y-4">
-        {/* STEP 1: Service Details & Schedule */}
-        <section className="bg-[#181510] rounded-3xl p-4 sm:p-5 border border-[#393027] shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#393027]/70">
-            <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-[#E5AF45]/15 border border-[#E5AF45]/40 text-[#E5AF45] text-xs font-black flex items-center justify-center shrink-0">
-                1
-              </span>
-              <div>
-                <h2 className="text-xs sm:text-sm font-bold text-[#FFF5E6] leading-tight">
-                  Service Details & Schedule
-                </h2>
-                <p className="text-[10.5px] text-[#B8ADA0]">
-                  Set the service title, date, time, and worship theme
-                </p>
-              </div>
-            </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#E5AF45]/80 px-2 py-0.5 rounded-full bg-[#211C17] border border-[#393027]">
-              Required
-            </span>
-          </div>
-
-          {/* Service Title */}
-          <div>
-            <label className="text-[11px] font-bold text-[#B8ADA0] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#E5AF45]" />
-              <span>Service Title *</span>
+      <div className="plan-panels">
+        <Panel
+          icon={Calendar}
+          title="Service details"
+          initial
+          summary={[
+            serviceDate
+              ? new Date(serviceDate + 'T12:00:00').toLocaleDateString('en', {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })
+              : 'Choose a date',
+            formatDisplayTime(serviceTime),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          <div className="plan-inputs">
+            <label>
+              Service title
+              <input
+                value={title}
+                placeholder="Sunday Worship Service"
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={handleBlurSave}
+              />
             </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={handleBlurSave}
-              placeholder="e.g. Sunday Worship Service"
-              className="w-full text-xs font-bold px-4 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] shadow-2xs placeholder:text-[#B8ADA0]/50 focus:outline-none focus:ring-2 focus:ring-[#E5AF45]/20 focus:border-[#E5AF45]"
-            />
-          </div>
-
-          {/* Service Date & Time */}
-          <div>
-            <label className="text-[11px] font-bold text-[#B8ADA0] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#E5AF45]" />
-              <span>Service Date & Time *</span>
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-[#211C17] rounded-2xl border border-[#393027] flex items-center gap-2 px-3.5 py-2.5 relative shadow-2xs focus-within:border-[#E5AF45]">
-                <Calendar className="w-4 h-4 text-[#B8ADA0] shrink-0" />
+            <div className="plan-pair">
+              <label>
+                Date
                 <input
                   type="date"
                   required
                   value={serviceDate}
                   onChange={(e) => {
+                    if (!e.target.value) return;
                     setServiceDate(e.target.value);
-                    const saved = getWorkingLineup(lineupSongs, { service_date: e.target.value });
-                    saveLineup(saved, false);
+                    saveLineup(getWorkingLineup(lineupSongs, { service_date: e.target.value }), false);
                   }}
-                  className="w-full text-xs font-semibold text-[#FFF5E6] bg-transparent focus:outline-none cursor-pointer"
-                  style={{ WebkitAppearance: 'none' }}
+                />
+              </label>
+              <div>
+                Service time
+                <TimePicker
+                  value={serviceTime}
+                  onChange={(newTime) => {
+                    setServiceTime(newTime);
+                    saveLineup(getWorkingLineup(lineupSongs, { service_time: newTime }), false);
+                  }}
+                  required
+                  suggestions={[
+                    '7:00 AM',
+                    '8:00 AM',
+                    '8:30 AM',
+                    '9:00 AM',
+                    '9:30 AM',
+                    '10:00 AM',
+                    '10:30 AM',
+                    '1:00 PM',
+                    '2:00 PM',
+                    '4:00 PM',
+                    '5:00 PM',
+                    '6:00 PM',
+                  ]}
+                  placeholder="Select service time"
                 />
               </div>
-
-              <TimePicker
-                value={serviceTime}
-                onChange={(newTime) => {
-                  setServiceTime(newTime);
-                  const saved = getWorkingLineup(lineupSongs, { service_time: newTime });
-                  saveLineup(saved, false);
-                }}
-                required
-                suggestions={['7:00 AM', '8:00 AM', '8:30 AM', '9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '1:00 PM', '2:00 PM', '4:00 PM', '5:00 PM', '6:00 PM']}
-                placeholder="Select service time"
+            </div>
+            <label>
+              Worship theme <span>Optional</span>
+              <input
+                value={theme}
+                onChange={(e) => setTheme(e.target.value)}
+                onBlur={handleBlurSave}
+                placeholder="Theme or sermon topic"
               />
-            </div>
-          </div>
-
-          {/* Sermon / Worship Theme */}
-          <div>
-            <label className="text-[11px] font-bold text-[#B8ADA0] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
-              <Music className="w-3.5 h-3.5 text-[#E5AF45]" />
-              <span>Sermon / Worship Theme <span className="text-[#B8ADA0]/60 font-medium normal-case">(Optional)</span></span>
             </label>
-            <input
-              type="text"
-              value={theme}
-              onChange={(e) => setTheme(e.target.value)}
-              onBlur={handleBlurSave}
-              placeholder="e.g. Unwavering Faithfulness of God"
-              className="w-full text-xs font-medium px-4 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] shadow-2xs placeholder:text-[#B8ADA0]/50 focus:outline-none focus:ring-2 focus:ring-[#E5AF45]/20 focus:border-[#E5AF45]"
-            />
           </div>
-        </section>
-
-        {/* STEP 2: Worship Team & Instructions */}
-        <section className="bg-[#181510] rounded-3xl p-4 sm:p-5 border border-[#393027] shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#393027]/70">
-            <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-[#E5AF45]/15 border border-[#E5AF45]/40 text-[#E5AF45] text-xs font-black flex items-center justify-center shrink-0">
-                2
-              </span>
-              <div>
-                <h2 className="text-xs sm:text-sm font-bold text-[#FFF5E6] leading-tight">
-                  Worship Team & Notes
-                </h2>
-                <p className="text-[10.5px] text-[#B8ADA0]">
-                  Pick up to 3 worship leaders, assigned vocalists, and call-time reminders
-                </p>
-              </div>
-            </div>
-            <span className="text-[10px] font-bold text-[#E5AF45] px-2.5 py-0.5 rounded-full bg-[#211C17] border border-[#E5AF45]/30 shrink-0">
-              {activeLeaderIds.length}/3 Leaders
-            </span>
+        </Panel>
+        <Panel
+          title="Worship team"
+          icon={Users}
+          initial
+          summary={activeLeaderIds.length ? teamSummary : 'Choose a worship leader before publishing'}
+        >
+          <TeamPicker
+            members={members}
+            leaders={activeLeaderIds}
+            vocals={activeVocalistIds}
+            crew={crewIds}
+            onLeaders={changeLeaders}
+            onVocals={changeVocalists}
+            onCrew={changeCrew}
+          />
+        </Panel>
+        <Panel
+          title="Song lineup"
+          icon={Music2}
+          initial
+          summary={
+            lineupSongs.length
+              ? lineupSongs.length +
+                ' ' +
+                (lineupSongs.length === 1 ? 'song' : 'songs') +
+                ' · Tap a title to edit'
+              : 'Add songs in service order'
+          }
+        >
+          <div className="plan-add">
+            <button type="button" onClick={() => setIsSongPickerOpen(true)}>
+              <Music2 />
+              From library
+            </button>
+            <button type="button" onClick={() => setIsInlineSongCreateOpen(true)}>
+              <Plus />
+              Create song
+            </button>
           </div>
-
-          {/* Worship Leaders (Max 3) */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-bold text-[#B8ADA0] uppercase tracking-wider flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#E5AF45]" />
-                <span>Worship Leaders * <span className="text-[#E5AF45] normal-case">({activeLeaderIds.length}/3 selected)</span></span>
-              </label>
-              <span className="text-[10px] text-[#B8ADA0] font-medium">
-                {activeLeaderIds.length >= 3 ? 'Max 3 reached' : 'Tap to select'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {members.map((m) => {
-                const isSelected = activeLeaderIds.includes(m.id);
-                const isMaxReached = activeLeaderIds.length >= 3 && !isSelected;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => toggleLeader(m.id)}
-                    disabled={isMaxReached}
-                    className={`py-2 px-3 rounded-2xl text-xs font-semibold transition-all flex items-center gap-2 border cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#E5AF45] text-[#100E0B] border-[#E5AF45] shadow-sm ring-1 ring-[#E5AF45]/30 font-bold'
-                        : isMaxReached
-                        ? 'bg-[#211C17]/60 text-[#B8ADA0]/40 border-[#393027]/40 cursor-not-allowed opacity-50'
-                        : 'bg-[#211C17] text-[#FFF5E6]/90 hover:text-[#FFF5E6] hover:bg-[#29231C] hover:border-[#E5AF45]/40 border-[#393027] shadow-2xs'
-                    } active:scale-95`}
-                    title={isMaxReached ? 'Maximum 3 worship leaders allowed' : undefined}
-                  >
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full flex items-center justify-center transition-all shrink-0 ${
-                        isSelected
-                          ? 'bg-[#100E0B] border border-[#100E0B] text-[#E5AF45]'
-                          : 'border border-[#B8ADA0]/50 bg-transparent'
-                      }`}
+          {lineupSongs.map((item, index) => {
+            const originalSong = songs.find((s) => s.id === item.song_id);
+            const expanded = expandedSongId === item.id;
+            const singers = members.filter(
+              (m) =>
+                m.vocal_range !== 'Instrumentalist' ||
+                activeLeaderIds.includes(m.id) ||
+                m.id === item.assigned_vocalist_id
+            );
+            return (
+              <div className="plan-song" key={item.id}>
+                <div className="plan-song-row">
+                  <div className="plan-move">
+                    <button
+                      type="button"
+                      aria-label={'Move ' + item.title + ' up'}
+                      disabled={!index}
+                      onClick={() => moveSong(index, 'up')}
                     >
-                      {isSelected && <Check className="w-2.5 h-2.5 stroke-[3] text-[#E5AF45]" />}
-                    </span>
-                    <span>{m.name}<Verified id={m.id} /></span>
-                    <span className={`text-[10px] ${isSelected ? 'text-[#100E0B]/75' : 'text-[#B8ADA0]'}`}>
-                      • {m.role_title}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Assigned Vocalists */}
-          <div className="pt-3 border-t border-[#393027]/60">
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-bold text-[#B8ADA0] uppercase tracking-wider flex items-center gap-1.5">
-                <Mic className="w-3.5 h-3.5 text-[#E5AF45]" />
-                <span>Assigned Vocalists <span className="text-[#E5AF45] normal-case">({activeVocalistIds.length} selected)</span></span>
-              </label>
-              <span className="text-[10px] text-[#B8ADA0] font-medium">
-                Tap to select / unselect
-              </span>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {members.filter(m => m.vocal_range !== 'Instrumentalist').map((v) => {
-                const isSelected = activeVocalistIds.includes(v.id);
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => toggleVocalist(v.id)}
-                    className={`py-2 px-3 rounded-2xl text-xs font-semibold transition-all flex items-center gap-2 border cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#E5AF45] text-[#100E0B] border-[#E5AF45] shadow-sm ring-1 ring-[#E5AF45]/30 font-bold'
-                        : 'bg-[#211C17] text-[#FFF5E6]/90 hover:text-[#FFF5E6] hover:bg-[#29231C] hover:border-[#E5AF45]/40 border-[#393027]'
-                    } active:scale-95`}
-                  >
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full flex items-center justify-center transition-all shrink-0 ${
-                        isSelected
-                          ? 'bg-[#100E0B] border border-[#100E0B] text-[#E5AF45]'
-                          : 'border border-[#B8ADA0]/50 bg-transparent'
-                      }`}
+                      <ArrowUp />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={'Move ' + item.title + ' down'}
+                      disabled={index === lineupSongs.length - 1}
+                      onClick={() => moveSong(index, 'down')}
                     >
-                      {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#E5AF45]" />}
-                    </span>
-                    <span>{v.name}<Verified id={v.id} /></span>
-                    <span className={`text-[10px] ${isSelected ? 'text-[#100E0B]/75' : 'text-[#B8ADA0]'}`}>
-                      • {v.vocal_range}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* General Team Instructions & Preparation Notes */}
-          <div className="pt-3 border-t border-[#393027]/60">
-            <label className="text-[11px] font-bold text-[#B8ADA0] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
-              <FileText className="w-3.5 h-3.5 text-[#E5AF45]" />
-              <span>Team Instructions & Prep Notes <span className="text-[#B8ADA0]/60 font-medium normal-case">(Optional)</span></span>
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              onBlur={handleBlurSave}
-              placeholder="e.g. Call time 8:00 AM sharp. Vocalists review bridge."
-              className="w-full text-xs font-medium px-4 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] shadow-2xs placeholder:text-[#B8ADA0]/50 focus:outline-none focus:ring-2 focus:ring-[#E5AF45]/20 focus:border-[#E5AF45]"
-            />
-          </div>
-        </section>
-
-        {/* STEP 3: Order of Songs Setlist */}
-        <section className="bg-[#181510] rounded-3xl p-4 sm:p-5 border border-[#393027] shadow-sm space-y-3.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#393027]/70">
-            <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-[#E5AF45]/15 border border-[#E5AF45]/40 text-[#E5AF45] text-xs font-black flex items-center justify-center shrink-0">
-                3
-              </span>
-              <div>
-                <h2 className="text-xs sm:text-sm font-bold text-[#FFF5E6] leading-tight">
-                  Order of Songs ({lineupSongs.length})
-                </h2>
-                <p className="text-[10.5px] text-[#B8ADA0]">
-                  Add songs from your library or create a new song inline
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setIsSongPickerOpen(true)}
-                className="bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] rounded-full px-4 py-2 text-xs font-black flex items-center gap-1.5 shadow-[0_2px_12px_rgba(229,175,69,0.25)] active:scale-95 transition-all cursor-pointer"
-              >
-                <Music2 className="w-3.5 h-3.5" />
-                <span>Select from Library</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsInlineSongCreateOpen(true)}
-                className="bg-[#211C17] hover:bg-[#29231C] text-[#E5AF45] border border-[#E5AF45]/40 rounded-full px-3.5 py-2 text-xs font-bold flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Create Song Inline</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Empty State or Songs List */}
-          {lineupSongs.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-[#393027] bg-[#211C17]/50 p-7 sm:p-9 text-center space-y-1.5">
-              <Music2 className="w-7 h-7 text-[#E5AF45]/70 mx-auto mb-1.5" />
-              <p className="font-bold text-xs text-[#FFF5E6]">Your lineup currently has no songs</p>
-              <p className="text-[11px] text-[#B8ADA0]">
-                Use "Select from Library" or "Create Song Inline" above, or ask BGJC AI to generate a setlist.
-              </p>
-            </div>
-          ) : (
-          <div className="space-y-3">
-            {lineupSongs.map((item, index) => {
-              const originalSong = songs.find(s => s.id === item.song_id);
-              const isExpanded = expandedSongId === item.id;
-
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-2xl border border-[#393027] bg-[#181510] hover:border-[#E5AF45]/50 transition-colors p-3.5 sm:p-4 space-y-3 shadow-sm"
-                >
-                  {/* Song Row Main Bar - Responsive & Non-overlapping */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    {/* Song Details (Order, Move, Title, Category, Artist) */}
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      {/* Order and Move Controls */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        <div className="flex flex-col gap-0.5">
-                          <button
-                            type="button"
-                            onClick={() => moveSong(index, 'up')}
-                            disabled={index === 0}
-                            className="p-1 rounded hover:bg-[#29231C] text-[#B8ADA0] hover:text-[#FFF5E6] disabled:opacity-20 disabled:pointer-events-none"
-                            title="Move Up"
-                          >
-                            <ArrowUp className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveSong(index, 'down')}
-                            disabled={index === lineupSongs.length - 1}
-                            className="p-1 rounded hover:bg-[#29231C] text-[#B8ADA0] hover:text-[#FFF5E6] disabled:opacity-20 disabled:pointer-events-none"
-                            title="Move Down"
-                          >
-                            <ArrowDown className="w-3 h-3" />
-                          </button>
-                        </div>
-                        <span className="w-6 h-6 rounded-full bg-[#100E0B] border border-[#E5AF45]/60 text-[#E5AF45] flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
-                          {item.order}
-                        </span>
-                      </div>
-
-                      {/* Title, Category Select & Key */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-xs sm:text-sm font-bold text-[#FFF5E6] leading-snug">
-                            {item.title}
-                          </h4>
-                          {/* Inline Category Select */}
-                          <select
-                            value={item.category}
-                            onChange={(e) => updateSongItem(item.id, { category: e.target.value })}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#29231C] text-[#E5AF45] border border-[#393027] focus:border-[#E5AF45] focus:outline-none cursor-pointer shrink-0"
-                          >
-                            {CATEGORIES.map(c => (
-                              <option key={c} value={c} className="bg-[#211C17] text-[#FFF5E6]">{c}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[11px] flex-wrap mt-0.5">
-                          <span className="text-[#E5AF45] font-bold">
-                            Lead: <span className="text-[#FFF5E6] font-bold">{item.assigned_vocalist_name || formatLeaderNames(activeLeaderIds)}</span>
-                          </span>
-                          <span className="text-[#393027]">•</span>
-                          <span className="text-[#B8ADA0] truncate">{item.artist}</span>
-                          <span className="text-[#393027]">•</span>
-                          <span className="text-[#B8ADA0] text-[10px]">Orig: <strong className="text-[#E5AF45]">{item.original_key}</strong></span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Key, Media & DELETE Actions Bar */}
-                    <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#393027] shrink-0 flex-wrap">
-                      {/* Selected Key Dropdown */}
-                      <div className="flex items-center gap-1 bg-[#100E0B] px-2.5 py-1.5 rounded-xl border border-[#E5AF45]/50 shadow-sm">
-                        <span className="text-[10px] font-bold text-[#B8ADA0]">Key:</span>
-                        <select
-                          value={item.selected_key}
-                          onChange={(e) => updateSongItem(item.id, { selected_key: e.target.value })}
-                          className="text-xs font-black text-[#E5AF45] bg-transparent focus:outline-none cursor-pointer"
-                        >
-                          {KEYS.map(k => (
-                            <option key={k} value={k} className="bg-[#211C17] text-[#E5AF45]">{k}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {/* Play Video Reference */}
-                        {item.youtube_url && (
-                          <button
-                            type="button"
-                            onClick={() => playVideo(item.title, item.youtube_url!)}
-                            className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl bg-red-950/40 border border-red-800/40 hover:bg-red-600 text-red-400 hover:text-white text-[11px] font-bold transition-colors flex items-center gap-1"
-                            title="Play YouTube Video"
-                          >
-                            <Play className="w-3 h-3 fill-current" />
-                            <span className="hidden sm:inline text-[10px]">Video</span>
-                          </button>
-                        )}
-
-                        {/* View Chords */}
-                        {originalSong && (
-                          <button
-                            type="button"
-                            onClick={() => openChords(originalSong)}
-                            className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl bg-[#29231C] border border-[#393027] hover:bg-[#E5AF45] text-[#FFF5E6] hover:text-[#100E0B] text-[11px] font-bold transition-colors shadow-sm flex items-center gap-1"
-                            title="Open Chords & Lyrics"
-                          >
-                            <FileMusic className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline text-[10px]">Chords</span>
-                          </button>
-                        )}
-
-                        {/* Toggle Details button */}
-                        <button
-                          type="button"
-                          onClick={() => setExpandedSongId(isExpanded ? null : item.id)}
-                          className="p-1.5 rounded-xl hover:bg-[#29231C] text-[#B8ADA0] border border-[#393027] bg-[#211C17]"
-                          title="Toggle Details & Notes"
-                        >
-                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        </button>
-
-                        {/* PROMINENT DELETE BUTTON FOR EVERY SONG */}
-                        <button
-                          type="button"
-                          onClick={() => removeSong(item.id)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-950/30 hover:bg-[#E57373] text-[#E57373] hover:text-[#100E0B] border border-[#E57373]/30 text-xs font-bold transition-all shadow-sm active:scale-95 shrink-0"
-                          title="Remove this song from lineup"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span className="text-[11px]">Delete</span>
-                        </button>
-                      </div>
-                    </div>
+                      <ArrowDown />
+                    </button>
                   </div>
-
-                  {/* Expanded Section: Vocalist Assignment, YouTube URL & Transition Notes */}
-                  {isExpanded && (
-                    <div className="pt-3 border-t border-[#393027] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs animate-slide-up">
-                      <div>
-                        <label className="text-[10px] font-bold text-[#B8ADA0] uppercase tracking-wider block mb-1">
-                          Song Title:
-                        </label>
-                        <input
-                          type="text"
-                          value={item.title}
-                          onChange={(e) => updateSongItem(item.id, { title: e.target.value })}
-                          placeholder="Song Title"
-                          className="w-full text-xs p-2 rounded-xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:border-[#E5AF45] focus:outline-none font-bold"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-bold text-[#B8ADA0] uppercase tracking-wider block mb-1">
-                          Video Reference Link:
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="url"
-                            value={item.youtube_url || ''}
-                            onChange={(e) => updateSongItem(item.id, { youtube_url: e.target.value })}
-                            placeholder="https://www.youtube.com/watch?v=..."
-                            className="w-full text-xs p-2 rounded-xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:border-[#E5AF45] focus:outline-none"
-                          />
-                          {item.youtube_url && (
-                            <button
-                              type="button"
-                              onClick={() => playVideo(item.title, item.youtube_url!)}
-                              className="p-2 rounded-xl bg-red-600 text-white shrink-0 hover:bg-red-700 transition-colors"
-                              title="Test Play Video"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-bold text-[#B8ADA0] uppercase tracking-wider block mb-1">
-                          Assigned Lead Singer for this Song:
-                        </label>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => setExpandedSongId(expanded ? null : item.id)}
+                  >
+                    <b>{String(index + 1).padStart(2, '0')}</b>
+                    <span>
+                      {item.title || 'Untitled song'}
+                      <small>
+                        {item.assigned_vocalist_name || 'No lead singer'} · {item.category}
+                      </small>
+                    </span>
+                    <ChevronDown />
+                  </button>
+                  <select
+                    aria-label={'Key for ' + item.title}
+                    value={item.selected_key}
+                    onChange={(e) => updateSongItem(item.id, { selected_key: e.target.value })}
+                  >
+                    {[...new Set([...KEYS, item.selected_key])].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </div>
+                {expanded && (
+                  <div className="plan-inputs plan-edit">
+                    <label>
+                      Song title
+                      <input
+                        value={item.title}
+                        onChange={(e) => updateSongItem(item.id, { title: e.target.value })}
+                      />
+                    </label>
+                    <div className="plan-pair">
+                      <label>
+                        Lead singer
                         <select
                           value={item.assigned_vocalist_id || ''}
                           onChange={(e) => {
-                            const vId = e.target.value;
-                            const vMember = members.find(m => m.id === vId);
-                            // If this vocalist has a preset key for this song, pre-select it!
-                            const presetKey = originalSong?.vocal_keys?.[vId];
+                            const id = e.target.value;
                             updateSongItem(item.id, {
-                              assigned_vocalist_id: vId || undefined,
-                              assigned_vocalist_name: vMember ? vMember.name : undefined,
-                              selected_key: presetKey || item.selected_key
+                              assigned_vocalist_id: id || undefined,
+                              assigned_vocalist_name: members.find((m) => m.id === id)?.name,
+                              selected_key: originalSong?.vocal_keys?.[id] || item.selected_key,
                             });
                           }}
-                          className="w-full text-xs p-2 rounded-xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:border-[#E5AF45] focus:outline-none"
                         >
-                          <option value="" className="bg-[#211C17] text-[#B8ADA0]">Unassigned</option>
-                          {members.filter(m => m.vocal_range !== 'Instrumentalist').map(m => (
-                            <option key={m.id} value={m.id} className="bg-[#211C17] text-[#FFF5E6]">
-                              {m.name} ({m.vocal_range})
+                          <option value="">Unassigned</option>
+                          {item.assigned_vocalist_id &&
+                            !singers.some((m) => m.id === item.assigned_vocalist_id) && (
+                              <option value={item.assigned_vocalist_id}>{item.assigned_vocalist_name}</option>
+                            )}
+                          {singers.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
                             </option>
                           ))}
                         </select>
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-bold text-[#B8ADA0] uppercase tracking-wider block mb-1">
-                          Transition / Arrangement Note:
-                        </label>
-                        <input
-                          type="text"
-                          value={item.notes || ''}
-                          onChange={(e) => updateSongItem(item.id, { notes: e.target.value })}
-                          placeholder="e.g. Drums build up, Pastor prayers after chorus 2"
-                          className="w-full text-xs p-2 rounded-xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:border-[#E5AF45] focus:outline-none"
-                        />
-                      </div>
+                      </label>
+                      <label>
+                        Category
+                        <select
+                          value={item.category}
+                          onChange={(e) => updateSongItem(item.id, { category: e.target.value })}
+                        >
+                          {[...new Set([...CATEGORIES, item.category])].map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                    <small>
+                      {item.artist} · Original key {item.original_key}
+                    </small>
+                    <label>
+                      Video link
+                      <input
+                        type="url"
+                        placeholder="YouTube link"
+                        value={item.youtube_url || ''}
+                        onChange={(e) => updateSongItem(item.id, { youtube_url: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Transition notes
+                      <input
+                        value={item.notes || ''}
+                        onChange={(e) => updateSongItem(item.id, { notes: e.target.value })}
+                        placeholder="Cues for the band or singers"
+                      />
+                    </label>
+                    <div className="plan-tools">
+                      {item.youtube_url && (
+                        <button type="button" onClick={() => playVideo(item.title, item.youtube_url!)}>
+                          <Play />
+                          Video
+                        </button>
+                      )}
+                      {originalSong && (
+                        <button type="button" onClick={() => openChords(originalSong)}>
+                          <FileMusic />
+                          Chords
+                        </button>
+                      )}
+                      <button type="button" className="plan-remove" onClick={() => removeSong(item.id)}>
+                        <Trash2 />
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Panel>
+        <Panel
+          icon={FileText}
+          title="Team notes"
+          summary={notes.trim() || 'Optional · Call time, reminders and instructions'}
+        >
+          <div className="plan-inputs">
+            <label>
+              Instructions for the team
+              <textarea
+                rows={4}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                onBlur={handleBlurSave}
+                placeholder="Include call time, dress code or rehearsal reminders."
+              />
+            </label>
           </div>
-        )}
-        </section>
+        </Panel>
       </div>
-
-      {/* Bottom Action Buttons */}
-      <div className="space-y-3 pt-2">
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setIsShareOpen(true)}
-            className="py-3 px-4 rounded-full bg-[#211C17] hover:bg-[#29231C] text-[#FFF5E6] border border-[#393027] text-xs font-bold shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 group"
-            title="Share Lineup / Save as Landscape Photo"
-          >
-            <Share2 className="w-4 h-4 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-            <span>Share & Photo</span>
+      <div className="plan-bottom no-print">
+        <div>
+          <button type="button" onClick={() => setIsShareOpen(true)} title="Share lineup or save as photo">
+            <Share2 />
+            Share
           </button>
-
-          <button
-            type="button"
-            onClick={() => handleSave('draft')}
-            className="py-3 px-4 rounded-full bg-[#211C17] hover:bg-[#29231C] text-[#FFF5E6] text-xs font-bold border border-[#393027] shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-          >
-            <Save className="w-4 h-4 text-[#B8ADA0]" />
-            <span>Save Draft</span>
+          <button type="button" onClick={() => handleSave('draft')}>
+            <Save />
+            Save draft
+          </button>
+          <button type="button" onClick={() => handleSave('published')}>
+            <Send />
+            Publish
           </button>
         </div>
-
-        {/* Full-width Champagne Gold Publish Button */}
-        <button
-          type="button"
-          onClick={() => handleSave('published')}
-          className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] hover:shadow-[0_6px_24px_rgba(229,175,69,0.45)] active:scale-[0.99] transition-all group cursor-pointer"
-        >
-          <Send className="w-4 h-4 stroke-[2.2] group-hover:translate-x-0.5 transition-transform" />
-          <span>Publish Lineup</span>
-        </button>
       </div>
 
       {/* Song Picker Modal from Library */}
       {isSongPickerOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-fade-in"
+          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-fade-in"
           onClick={() => setIsSongPickerOpen(false)}
         >
           <div
@@ -1349,7 +1095,9 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                 <div className="py-8 px-4 text-center text-xs text-[#B8ADA0] flex flex-col items-center justify-center">
                   <Music2 className="w-8 h-8 text-[#B8ADA0]/40 mb-2" />
                   <p className="font-bold text-[#FFF5E6]">No songs in library yet</p>
-                  <p className="text-[11px] text-[#B8ADA0] mt-0.5 mb-3">Create a new song to add directly to this lineup.</p>
+                  <p className="text-[11px] text-[#B8ADA0] mt-0.5 mb-3">
+                    Create a new song to add directly to this lineup.
+                  </p>
                   <button
                     onClick={() => {
                       setIsSongPickerOpen(false);
@@ -1362,21 +1110,28 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                 </div>
               ) : (
                 songs
-                  .filter(s => s.title.toLowerCase().includes(songPickerSearch.toLowerCase()) || s.artist.toLowerCase().includes(songPickerSearch.toLowerCase()))
-                  .map(song => (
-                    <div
+                  .filter(
+                    (s) =>
+                      s.title.toLowerCase().includes(songPickerSearch.toLowerCase()) ||
+                      s.artist.toLowerCase().includes(songPickerSearch.toLowerCase())
+                  )
+                  .map((song) => (
+                    <button
+                      type="button"
                       key={song.id}
                       onClick={() => handleAddSongFromLibrary(song)}
-                      className="p-3 rounded-2xl bg-[#181510] hover:bg-[#29231C] border border-transparent hover:border-[#E5AF45]/40 transition-colors cursor-pointer flex items-center justify-between gap-3 text-xs"
+                      className="w-full text-left p-3 rounded-2xl bg-[#181510] hover:bg-[#29231C] border border-transparent hover:border-[#E5AF45]/40 transition-colors cursor-pointer flex items-center justify-between gap-3 text-xs"
                     >
                       <div>
                         <h4 className="font-bold text-[#FFF5E6]">{song.title}</h4>
-                        <p className="text-[11px] text-[#B8ADA0]">{song.artist} • {song.category}</p>
+                        <p className="text-[11px] text-[#B8ADA0]">
+                          {song.artist} • {song.category}
+                        </p>
                       </div>
                       <span className="font-black text-[#E5AF45] px-2 py-0.5 bg-[#100E0B] rounded-lg border border-[#E5AF45]/50">
                         Key {song.original_key}
                       </span>
-                    </div>
+                    </button>
                   ))
               )}
             </div>
@@ -1399,26 +1154,17 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
 
       {/* History Modal */}
       {isHistoryOpen && existingLineup && (
-        <LineupHistoryModal
-          lineup={existingLineup}
-          onClose={() => setIsHistoryOpen(false)}
-        />
+        <LineupHistoryModal lineup={existingLineup} onClose={() => setIsHistoryOpen(false)} />
       )}
 
       {/* Print Setlist Modal */}
       {isPrintOpen && existingLineup && (
-        <LineupPrintModal
-          lineup={existingLineup}
-          onClose={() => setIsPrintOpen(false)}
-        />
+        <LineupPrintModal lineup={existingLineup} onClose={() => setIsPrintOpen(false)} />
       )}
 
       {/* Share / Save as Photo Modal */}
       {isShareOpen && (
-        <LineupShareModal
-          lineup={currentWorkingLineup}
-          onClose={() => setIsShareOpen(false)}
-        />
+        <LineupShareModal lineup={currentWorkingLineup} onClose={() => setIsShareOpen(false)} />
       )}
     </div>
   );
