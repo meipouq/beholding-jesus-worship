@@ -163,6 +163,21 @@ export function classifyMemberGroup(member: Pick<TeamMember, 'role_title' | 'voc
   return 'vocalist';
 }
 
+export function isAdminUser(member?: Pick<TeamMember, 'role' | 'role_title'> | null, hasAnyAppointedAdmin = true): boolean {
+  if (!member) return false;
+  if (member.role === 'admin') return true;
+  // Bootstrap fallback: if no admin has been appointed in the database yet, Worship Leaders get initial admin access
+  if (!hasAnyAppointedAdmin) {
+    const roleTitle = (member.role_title || '').toLowerCase();
+    return (
+      roleTitle.includes('worship leader') ||
+      roleTitle.includes('ministry head') ||
+      roleTitle.includes('music director')
+    );
+  }
+  return false;
+}
+
 export const TEAM_GROUP_META: Record<
   TeamRoleGroup,
   { title: string; subtitle: string; badgeLabel: string }

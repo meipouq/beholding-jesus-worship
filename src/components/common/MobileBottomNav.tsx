@@ -11,6 +11,7 @@ import {
   X,
   ListMusic,
   UserCheck,
+  ShieldCheck,
   Plus,
   Sparkles,
   ArrowRight
@@ -23,6 +24,7 @@ export const MobileBottomNav: React.FC = () => {
     setActiveModule,
     openCreateLineup,
     currentUser,
+    isAdmin,
     setIsAuthModalOpen
   } = useWorship();
 
@@ -72,15 +74,16 @@ export const MobileBottomNav: React.FC = () => {
     { id: 'vocalists', label: 'Members', icon: Users },
   ];
 
-  // Calendar moved inside More drawer on phone
+  // Calendar moved inside More drawer on phone (+ Admin Panel when user is Admin)
   const moreItems: Array<{ id: AppModule; label: string; icon: React.FC<{ className?: string }> }> = [
     { id: 'rehearsals', label: 'Calendar', icon: Calendar },
     { id: 'tasks', label: 'Tasks & Duties', icon: CheckSquare },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'resources', label: 'Files & Resources', icon: FolderOpen },
+    ...(isAdmin ? [{ id: 'admin' as AppModule, label: 'Admin Panel', icon: ShieldCheck }] : []),
   ];
 
-  const isMoreActive = ['rehearsals', 'tasks', 'announcements', 'resources'].includes(activeModule);
+  const isMoreActive = ['rehearsals', 'tasks', 'announcements', 'resources', 'admin'].includes(activeModule);
 
   const renderTabButton = (tab: { id: AppModule; label: string; icon: React.FC<{ className?: string }> }) => {
     const Icon = tab.icon;

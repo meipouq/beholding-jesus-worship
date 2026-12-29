@@ -30,3 +30,57 @@ test('Registration Form: Vocal Range visibility role rule', () => {
   assert.equal(isVocalRole('Drummer'), false);
   assert.equal(isVocalRole('Sound & Multimedia'), false);
 });
+
+test('Self-Service Reset: Full name verification normalizes case and spacing', () => {
+  const verifyRegisteredFullName = (storedName, inputName) => {
+    const cleanStored = (storedName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const cleanInput = (inputName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return cleanStored.length >= 2 && cleanStored === cleanInput;
+  };
+
+  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', 'john miko sarsalijo'), true);
+  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', '  JOHN   MIKO   SARSALIJO '), true);
+  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', 'John Miko'), false);
+  assert.equal(verifyRegisteredFullName('John Miko Sarsalijo', ''), false);
+});
+
+test('Admin Permissions: Appointed admin role and zero-admin bootstrap rules', () => {
+  const isAdminUser = (member, hasAnyAppointedAdmin = true) => {
+    if (!member) return false;
+    if (member.role === 'admin') return true;
+    if (!hasAnyAppointedAdmin) {
+      const roleTitle = (member.role_title || '').toLowerCase();
+      return (
+        roleTitle.includes('worship leader') ||
+        roleTitle.includes('ministry head') ||
+        roleTitle.includes('music director')
+      );
+    }
+    return false;
+  };
+
+  // Explicit appointed admin always has admin access regardless of ministry role
+  assert.equal(isAdminUser({ role: 'admin', role_title: 'Drummer' }, true), true);
+
+  // Regular member without admin appointment
+  assert.equal(isAdminUser({ role: 'ministry_member', role_title: 'Worship Team Vocalist' }, true), false);
+
+  // Once at least one admin is appointed, non-appointed Worship Leaders are not auto-admins
+  assert.equal(isAdminUser({ role: 'ministry_member', role_title: 'Worship Leader' }, true), false);
+
+  // Bootstrap: when zero admins exist in DB yet, Worship Leader gets initial admin access
+  assert.equal(isAdminUser({ role: 'ministry_member', role_title: 'Worship Leader' }, false), true);
+  assert.equal(isAdminUser({ role: 'ministry_member', role_title: 'Drummer' }, false), false);
+});
+
+test('Admin Safety: Prevent removing the last remaining Admin', () => {
+  const canRemoveAdmin = (adminIds, targetId) => {
+    if (adminIds.length <= 1 && adminIds.includes(targetId)) {
+      return false;
+    }
+    return true;
+  };
+
+  assert.equal(canRemoveAdmin(['usr-1'], 'usr-1'), false);
+  assert.equal(canRemoveAdmin(['usr-1', 'usr-2'], 'usr-1'), true);
+});

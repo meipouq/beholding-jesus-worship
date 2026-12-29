@@ -1,9 +1,12 @@
+export type AccountRole = 'admin' | 'ministry_member';
+
 export interface TeamMember {
   id: string;
   username?: string;
   name: string;
   email: string;
   avatar: string;
+  role?: AccountRole;
   role_title: string;
   vocal_range: 'Soprano' | 'Mezzo-Soprano' | 'Alto' | 'Tenor' | 'Baritone' | 'Bass' | 'Instrumentalist';
   instrument?: string;

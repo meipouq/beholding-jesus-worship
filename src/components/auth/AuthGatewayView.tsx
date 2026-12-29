@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Sparkles,
   Download,
+  KeyRound,
   X
 } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
@@ -33,10 +34,10 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const AuthGatewayView: React.FC = () => {
-  const { loginUser, registerUser } = useWorship();
+  const { loginUser, registerUser, selfResetPassword } = useWorship();
 
-  // Mode: 'landing' (mockup visual) | 'login' | 'register'
-  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'register'>('landing');
+  // Mode: 'landing' (mockup visual) | 'login' | 'register' | 'reset'
+  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'register' | 'reset'>('landing');
 
   // PWA Install state
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -48,6 +49,16 @@ export const AuthGatewayView: React.FC = () => {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginSuccess, setLoginSuccess] = useState<string | null>(null);
+
+  // Self-service Reset Password state
+  const [resetUsername, setResetUsername] = useState('');
+  const [resetFullName, setResetFullName] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   // Register form state
   const [regFullName, setRegFullName] = useState('');
@@ -126,6 +137,7 @@ export const AuthGatewayView: React.FC = () => {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    setLoginSuccess(null);
     setLoginLoading(true);
 
     try {
@@ -137,6 +149,37 @@ export const AuthGatewayView: React.FC = () => {
       setLoginError(err.message || 'An unexpected error occurred during login.');
     } finally {
       setLoginLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+
+    if (resetNewPassword !== resetConfirmPassword) {
+      setResetError('Passwords do not match. Please ensure both fields are identical.');
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      const res = await selfResetPassword(resetUsername, resetFullName, resetNewPassword);
+      if (res.success) {
+        const cleanUser = resetUsername.trim().toLowerCase().replace(/^@/, '');
+        setLoginUsername(cleanUser);
+        setLoginPassword('');
+        setLoginError(null);
+        setLoginSuccess(`Password updated for @${cleanUser}! You can now sign in with your new password.`);
+        setResetNewPassword('');
+        setResetConfirmPassword('');
+        setViewMode('login');
+      } else {
+        setResetError(res.error || 'Could not reset password.');
+      }
+    } catch (err: any) {
+      setResetError(err.message || 'An unexpected error occurred.');
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -348,6 +391,13 @@ export const AuthGatewayView: React.FC = () => {
                   </div>
                 )}
 
+                {loginSuccess && (
+                  <div className="p-3 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/30 text-[#79BB8B] text-xs flex items-start gap-2 animate-fade-in">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#79BB8B]" />
+                    <span>{loginSuccess}</span>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
                     Username
@@ -367,9 +417,22 @@ export const AuthGatewayView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-[#B8ADA0]">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetUsername(loginUsername);
+                        setResetError(null);
+                        setViewMode('reset');
+                      }}
+                      className="text-[11px] font-bold text-[#E5AF45] hover:text-[#FFC85C] transition-colors cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -418,6 +481,185 @@ export const AuthGatewayView: React.FC = () => {
                   className="font-bold text-[#E5AF45] underline underline-offset-2 hover:text-[#FFC85C] cursor-pointer"
                 >
                   Register here
+                </button>
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* VIEW MODE: SELF-SERVICE RESET PASSWORD */}
+        {/* ============================================================ */}
+        {viewMode === 'reset' && (
+          <div className="flex-1 flex flex-col justify-between relative z-10 px-6 pt-6 pb-6 animate-slide-up">
+            <div>
+              {/* Back button */}
+              <button
+                type="button"
+                onClick={() => setViewMode('login')}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B8ADA0] hover:text-[#FFF5E6] bg-[#29231C] px-3 py-1.5 rounded-full border border-[#393027] shadow-sm transition-all active:scale-95 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Sign In</span>
+              </button>
+
+              {/* Header */}
+              <div className="flex items-center gap-3 mt-4 mb-3">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#29231C] to-[#100E0B] border border-[#E5AF45]/50 flex items-center justify-center shadow-sm shrink-0">
+                  <KeyRound className="w-5 h-5 text-[#E5AF45]" />
+                </div>
+                <div>
+                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
+                    Reset Password
+                  </h2>
+                  <p className="text-xs text-[#B8ADA0] font-medium">
+                    Verify your name to create a new password
+                  </p>
+                </div>
+              </div>
+
+              {/* Helpful Guide Pill */}
+              <div className="mb-3.5 p-3 rounded-2xl bg-[#211C17] border border-[#E5AF45]/25 text-[11px] text-[#B8ADA0] leading-relaxed">
+                Enter your <strong className="text-[#FFF5E6]">@username</strong> and exact <strong className="text-[#FFF5E6]">registered full name</strong>. You can also ask a Ministry Admin to reset it from the Admin Panel.
+              </div>
+
+              <form onSubmit={handleResetSubmit} className="space-y-3">
+                {resetError && (
+                  <div className="p-3 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2 animate-fade-in">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
+                    <span>{resetError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
+                    Your Username *
+                  </label>
+                  <div className="relative">
+                    <AtSign className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={resetUsername}
+                      onChange={(e) => setResetUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                      placeholder="e.g. mikoworship"
+                      autoComplete="username"
+                      className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
+                    Registered Full Name *
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={resetFullName}
+                      onChange={(e) => setResetFullName(e.target.value)}
+                      placeholder="e.g. John Miko Sarsalijo"
+                      className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
+                    New Password * (min 6 characters)
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showResetPassword ? 'text' : 'password'}
+                      required
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      autoComplete="new-password"
+                      className="w-full text-xs pl-10 pr-10 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPassword(!showResetPassword)}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#B8ADA0] hover:text-[#FFF5E6] cursor-pointer"
+                    >
+                      {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
+                    Confirm New Password *
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showResetPassword ? 'text' : 'password'}
+                      required
+                      value={resetConfirmPassword}
+                      onChange={(e) => setResetConfirmPassword(e.target.value)}
+                      placeholder="Re-type new password"
+                      autoComplete="new-password"
+                      className={`w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border bg-[#211C17] text-[#FFF5E6] focus:outline-none shadow-sm font-medium transition-colors ${
+                        resetConfirmPassword && resetNewPassword !== resetConfirmPassword
+                          ? 'border-[#E57373] focus:border-[#E57373]'
+                          : resetConfirmPassword && resetNewPassword === resetConfirmPassword
+                          ? 'border-[#79BB8B] focus:border-[#79BB8B]'
+                          : 'border-[#393027] focus:border-[#E5AF45]'
+                      }`}
+                    />
+                  </div>
+
+                  {resetConfirmPassword && resetNewPassword !== resetConfirmPassword && (
+                    <p className="text-[11px] text-[#E57373] font-semibold flex items-center gap-1.5 mt-1.5 px-0.5 animate-fade-in">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#E57373]" />
+                      <span>Passwords do not match.</span>
+                    </p>
+                  )}
+                  {resetConfirmPassword && resetNewPassword === resetConfirmPassword && resetNewPassword.length >= 6 && (
+                    <p className="text-[11px] text-[#79BB8B] font-semibold flex items-center gap-1.5 mt-1.5 px-0.5 animate-fade-in">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#79BB8B]" />
+                      <span>Passwords match</span>
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={
+                    resetLoading ||
+                    !resetUsername.trim() ||
+                    !resetFullName.trim() ||
+                    resetNewPassword.length < 6 ||
+                    resetNewPassword !== resetConfirmPassword
+                  }
+                  className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer mt-2"
+                >
+                  {resetLoading ? (
+                    <span>Updating Password...</span>
+                  ) : (
+                    <>
+                      <KeyRound className="w-4 h-4" />
+                      <span>Save New Password</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+
+            <div className="text-center pt-4">
+              <p className="text-xs text-[#B8ADA0]">
+                Remembered your password?{' '}
+                <button
+                  type="button"
+                  onClick={() => setViewMode('login')}
+                  className="font-bold text-[#E5AF45] underline underline-offset-2 hover:text-[#FFC85C] cursor-pointer"
+                >
+                  Sign In
                 </button>
               </p>
             </div>

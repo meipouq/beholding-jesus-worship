@@ -9,6 +9,7 @@ import {
   Megaphone,
   FolderOpen,
   UserCheck,
+  ShieldCheck,
   LogIn
 } from 'lucide-react';
 import { useWorship, AppModule } from '../../context/WorshipContext';
@@ -20,10 +21,11 @@ export const Sidebar: React.FC = () => {
     setActiveModule,
     currentUser,
     isAuthenticated,
+    isAdmin,
     setIsAuthModalOpen
   } = useWorship();
 
-  const navItems: Array<{ id: AppModule; label: string; icon: React.FC<{ className?: string }>; badge?: number }> = [
+  const navItems: Array<{ id: AppModule; label: string; icon: React.FC<{ className?: string }>; badge?: number; adminOnly?: boolean }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'songs', label: 'Song Library', icon: Music2 },
     { id: 'lineups', label: 'Service Lineups', icon: ListMusic },
@@ -32,6 +34,7 @@ export const Sidebar: React.FC = () => {
     { id: 'tasks', label: 'Tasks & Duties', icon: CheckSquare },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'resources', label: 'Files & Resources', icon: FolderOpen },
+    ...(isAdmin ? [{ id: 'admin' as AppModule, label: 'Admin Panel', icon: ShieldCheck, adminOnly: true }] : []),
   ];
 
   const initials = currentUser?.name
@@ -84,7 +87,11 @@ export const Sidebar: React.FC = () => {
                   <span>{item.label}</span>
                 </div>
 
-                {item.badge && item.badge > 0 ? (
+                {item.adminOnly ? (
+                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[#E5AF45]/20 text-[#FFC85C] border border-[#E5AF45]/40">
+                    Admin
+                  </span>
+                ) : item.badge && item.badge > 0 ? (
                   <span className="bg-[#E57373] text-[#100E0B] text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-4 text-center">
                     {item.badge}
                   </span>

@@ -15,6 +15,7 @@ import {
 import { StorageService } from '../services/storage';
 import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, deleteTeamMemberPermanently, getSupabase } from '../services/supabase';
 import { AuthService } from '../services/auth';
+import { isAdminUser } from '../utils/teamRoles';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
 import { dispatchPushBroadcast } from '../services/pushNotifications';
 
@@ -26,7 +27,8 @@ export type AppModule =
   | 'rehearsals'
   | 'tasks'
   | 'announcements'
-  | 'resources';
+  | 'resources'
+  | 'admin';
 
 interface WorshipContextType {
   isOnline: boolean;
@@ -40,6 +42,8 @@ interface WorshipContextType {
   currentUser: TeamMember;
   setCurrentUser: (member: TeamMember) => void;
   isAuthenticated: boolean;
+  isAdmin: boolean;
+  hasAnyAdmin: boolean;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   isUserModalOpen: boolean; // Alias for backward compatibility
@@ -54,6 +58,19 @@ interface WorshipContextType {
     instrument?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logoutUser: () => void;
+  selfResetPassword: (username: string, fullName: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  changeOwnPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  adminResetMemberPassword: (params: {
+    targetId?: string;
+    targetUsername?: string;
+    targetEmail?: string;
+    targetName?: string;
+    targetRoleTitle?: string;
+    newPassword: string;
+  }) => Promise<{ success: boolean; username?: string; createdNewAuth?: boolean; error?: string }>;
+  appointMemberAdmin: (accountId: string, accountName: string, makeAdmin: boolean) => Promise<{ success: boolean; error?: string }>;
+  claimInitialAdmin: () => Promise<{ success: boolean; error?: string }>;
+  refreshAdminState: () => Promise<void>;
 
   // Modals & Players
   activeVideo: { title: string; url: string } | null;
@@ -137,7 +154,10 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return !!AuthService.getSession();
   });
+  const [hasAnyAdmin, setHasAnyAdmin] = useState<boolean>(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
+  const isAdmin = isAdminUser(currentUser, hasAnyAdmin);
 
   // Modals
   const [activeVideo, setActiveVideo] = useState<{ title: string; url: string } | null>(null);
@@ -378,6 +398,96 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     AuthService.clearSession();
     setIsAuthenticated(false);
     setIsAuthModalOpen(false);
+    if (activeModule === 'admin') {
+      setActiveModule('dashboard');
+    }
+  };
+
+  const refreshAdminState = async () => {
+    if (!isAuthenticated || !isOnline) return;
+    const synced = await AuthService.syncUserRoleFromCloud(currentUser);
+    setHasAnyAdmin(synced.hasAnyAdmin);
+    if (
+      synced.role !== currentUser.role ||
+      (synced.username && synced.username !== currentUser.username)
+    ) {
+      const updatedUser: TeamMember = {
+        ...currentUser,
+        role: synced.role,
+        username: synced.username || currentUser.username
+      };
+      setCurrentUser(updatedUser);
+      StorageService.setCurrentUser(updatedUser);
+      AuthService.saveSession(updatedUser);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated && isOnline) {
+      refreshAdminState();
+    }
+  }, [isAuthenticated, isOnline, currentUser.id]);
+
+  useEffect(() => {
+    if (activeModule === 'admin' && !isAdmin) {
+      setActiveModule('dashboard');
+    }
+  }, [activeModule, isAdmin]);
+
+  const selfResetPassword = async (username: string, fullName: string, newPassword: string) => {
+    return AuthService.selfResetPassword(username, fullName, newPassword);
+  };
+
+  const changeOwnPassword = async (currentPassword: string, newPassword: string) => {
+    const uname = currentUser.username || (currentUser.email ? currentUser.email.split('@')[0] : '');
+    const res = await AuthService.changeOwnPassword(uname, currentPassword, newPassword);
+    if (res.success) {
+      logActivity('updated own account password');
+    }
+    return res;
+  };
+
+  const adminResetMemberPassword = async (params: {
+    targetId?: string;
+    targetUsername?: string;
+    targetEmail?: string;
+    targetName?: string;
+    targetRoleTitle?: string;
+    newPassword: string;
+  }) => {
+    if (!isAdmin) {
+      return { success: false, error: 'Only an appointed Admin can reset member accounts.' };
+    }
+    const res = await AuthService.adminResetMemberPassword(params);
+    if (res.success) {
+      logActivity('reset account password for', params.targetName || `@${res.username}`);
+    }
+    return res;
+  };
+
+  const appointMemberAdmin = async (accountId: string, accountName: string, makeAdmin: boolean) => {
+    if (!isAdmin) {
+      return { success: false, error: 'Only an appointed Admin can manage Admin roles.' };
+    }
+    const res = await AuthService.setMemberAdminRole(accountId, makeAdmin);
+    if (res.success) {
+      logActivity(makeAdmin ? 'appointed as Admin' : 'removed Admin role from', accountName);
+      await refreshAdminState();
+    }
+    return res;
+  };
+
+  const claimInitialAdmin = async () => {
+    const res = await AuthService.claimInitialAdmin(currentUser);
+    if (res.success) {
+      const updatedUser: TeamMember = { ...currentUser, role: 'admin' };
+      setCurrentUser(updatedUser);
+      setHasAnyAdmin(true);
+      StorageService.setCurrentUser(updatedUser);
+      AuthService.saveSession(updatedUser);
+      logActivity('initialized Ministry Admin access');
+    }
+    return res;
   };
 
   const logActivity = (action: string, target?: string) => {
@@ -901,6 +1011,8 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         currentUser,
         setCurrentUser: handleSetCurrentUser,
         isAuthenticated,
+        isAdmin,
+        hasAnyAdmin,
         isOnline,
         isAuthModalOpen,
         setIsAuthModalOpen,
@@ -909,6 +1021,12 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         loginUser,
         registerUser,
         logoutUser,
+        selfResetPassword,
+        changeOwnPassword,
+        adminResetMemberPassword,
+        appointMemberAdmin,
+        claimInitialAdmin,
+        refreshAdminState,
         activeVideo,
         playVideo,
         closeVideo,
