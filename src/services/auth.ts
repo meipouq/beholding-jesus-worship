@@ -264,15 +264,21 @@ export class AuthService {
     username: string;
     fullName: string;
     password: string;
+    email?: string;
     roleTitle?: string;
     vocalRange?: TeamMember['vocal_range'];
     instrument?: string;
   }): Promise<{ success: boolean; user?: TeamMember; error?: string }> {
     const username = data.username.trim().toLowerCase();
     const fullName = data.fullName.trim();
+    const rawEmail = (data.email || '').trim().toLowerCase();
 
     if (!fullName || fullName.length < 2) {
       return { success: false, error: 'Please enter your full name (at least 2 characters).' };
+    }
+
+    if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return { success: false, error: 'Please enter a valid Gmail / email address.' };
     }
 
     const check = await this.checkUsernameAvailable(username);
@@ -297,6 +303,7 @@ export class AuthService {
     const resolvedRoleTitle = data.roleTitle || 'Worship Team Vocalist';
     const resolvedVocalRange = deriveVocalRangeForRole(resolvedRoleTitle, data.vocalRange);
     const resolvedInstrument = deriveInstrumentForRole(resolvedRoleTitle, data.instrument);
+    const resolvedEmail = rawEmail || `${username}@beholdingjesus.org`;
 
     // First Worship Team member ever becomes initial Worship Admin
     const isFirstWorshipAccount = backend.teamMemberIds.size === 0;
@@ -307,7 +314,7 @@ export class AuthService {
       id: userId,
       username,
       name: fullName,
-      email: `${username}@beholdingjesus.org`,
+      email: resolvedEmail,
       avatar: fullName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase(),
       role: initialRole,
       role_title: resolvedRoleTitle,
@@ -331,7 +338,7 @@ export class AuthService {
         id: userId,
         username,
         name: fullName,
-        email: `${username}@beholdingjesus.org`,
+        email: resolvedEmail,
         role: dbRole,
         role_title: newMember.role_title,
         avatar: newMember.avatar,
@@ -1099,6 +1106,165 @@ export class AuthService {
     const word = words[Math.floor(Math.random() * words.length)];
     const digits = Math.floor(1000 + Math.random() * 9000);
     return `${word}${digits}!`;
+  }
+
+  // 17. Check whether an email is a real recovery email (not an auto-generated placeholder)
+  static isRealRecoveryEmail(email?: string | null): boolean {
+    if (!email) return false;
+    const clean = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
+    if (clean.endsWith('@beholdingjesus.org')) return false;
+    return true;
+  }
+
+  // 18. Link or Update a Logged-In Member's Recovery Gmail Address
+  static async updateRecoveryEmail(
+    user: TeamMember,
+    rawNewEmail: string
+  ): Promise<{ success: boolean; email?: string; error?: string }> {
+    const cleanEmail = rawNewEmail.trim().toLowerCase();
+    if (!this.isRealRecoveryEmail(cleanEmail)) {
+      return {
+        success: false,
+        error: 'Please enter a valid personal Gmail or email address (not @beholdingjesus.org).'
+      };
+    }
+
+    const client = getSupabase();
+    if (!client) {
+      return { success: false, error: 'Database is offline. Reconnect to save your recovery Gmail.' };
+    }
+
+    try {
+      const backend = await this.resolveBackend(client);
+
+      // Update auth table
+      const { error: authErr } = await client
+        .from(backend.table)
+        .update({ email: cleanEmail, updated_at: new Date().toISOString() })
+        .eq('id', user.id);
+
+      if (authErr && user.username) {
+        await client
+          .from(backend.table)
+          .update({ email: cleanEmail, updated_at: new Date().toISOString() })
+          .ilike('username', user.username);
+      }
+
+      // Update team_members profile table as well
+      await client
+        .from('team_members')
+        .update({ email: cleanEmail })
+        .eq('id', user.id);
+
+      return { success: true, email: cleanEmail };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Failed to save recovery Gmail.' };
+    }
+  }
+
+  // 19. Request a 6-Digit Gmail Recovery Code via Vercel Serverless API
+  static async requestGmailResetCode(identifier: string): Promise<{
+    success: boolean;
+    challengeToken?: string;
+    username?: string;
+    maskedEmail?: string;
+    error?: string;
+  }> {
+    const clean = identifier.trim();
+    if (!clean) {
+      return { success: false, error: 'Please enter your @username or linked Gmail address.' };
+    }
+
+    try {
+      const resp = await fetch('/api/password-recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_code', identifier: clean })
+      });
+
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          success: false,
+          error:
+            'Gmail recovery API is only active on Vercel (or `vercel dev`). Use the "Verify Full Name" tab locally, or test on your deployed app once GMAIL_USER & GMAIL_APP_PASSWORD are set.'
+        };
+      }
+
+      const data = await resp.json();
+      if (!resp.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || 'Could not send verification code.'
+        };
+      }
+
+      return {
+        success: true,
+        challengeToken: data.challengeToken,
+        username: data.username,
+        maskedEmail: data.maskedEmail
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Network error while sending Gmail verification code.'
+      };
+    }
+  }
+
+  // 20. Verify 6-Digit Gmail Code & Save New Password
+  static async verifyGmailResetCode(params: {
+    challengeToken: string;
+    otp: string;
+    newPassword: string;
+  }): Promise<{ success: boolean; username?: string; error?: string }> {
+    if (!params.otp || !/^\d{6}$/.test(params.otp.trim())) {
+      return { success: false, error: 'Please enter the 6-digit code from your Gmail.' };
+    }
+    if (!params.newPassword || params.newPassword.length < 6) {
+      return { success: false, error: 'New password must be at least 6 characters long.' };
+    }
+
+    try {
+      const resp = await fetch('/api/password-recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify_and_reset',
+          challengeToken: params.challengeToken,
+          otp: params.otp.trim(),
+          newPassword: params.newPassword
+        })
+      });
+
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          success: false,
+          error: 'Verification API did not respond with JSON. Please check your connection.'
+        };
+      }
+
+      const data = await resp.json();
+      if (!resp.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || 'Invalid or expired 6-digit code.'
+        };
+      }
+
+      return {
+        success: true,
+        username: data.username
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Network error while verifying code.'
+      };
+    }
   }
 
   // Backward-compatible alias

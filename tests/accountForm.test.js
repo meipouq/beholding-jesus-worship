@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 test('Registration Form: Password matching logic', () => {
   const checkPasswordMatch = (p1, p2) => {
@@ -140,4 +141,69 @@ test('Super Admin Hierarchy: Only @quopiem (super_admin) can appoint Admins or r
   assert.equal(canResetPassword('admin', 'ministry_member'), true);
   assert.equal(canResetPassword('admin', 'admin'), false);
   assert.equal(canResetPassword('admin', 'super_admin'), false);
+});
+
+test('Gmail Recovery: Validates real recovery emails vs auto-generated placeholders', () => {
+  const isRealRecoveryEmail = (email) => {
+    if (!email) return false;
+    const clean = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
+    if (clean.endsWith('@beholdingjesus.org')) return false;
+    return true;
+  };
+
+  assert.equal(isRealRecoveryEmail('johnmiko@gmail.com'), true);
+  assert.equal(isRealRecoveryEmail('manjaresjohneric@yahoo.com'), true);
+  assert.equal(isRealRecoveryEmail('miko@beholdingjesus.org'), false);
+  assert.equal(isRealRecoveryEmail('not-an-email'), false);
+  assert.equal(isRealRecoveryEmail(''), false);
+});
+
+test('Gmail Recovery: Masks email address safely and invalidates OTP token once password hash changes', () => {
+  const maskEmailAddress = (email) => {
+    const clean = email.trim();
+    const [local, domain] = clean.split('@');
+    if (!local || !domain) return '***';
+    if (local.length <= 2) return `${local[0] || '*'}***@${domain}`;
+    return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
+  };
+
+  const computeOtpHmac = ({ secret, accountId, otp, expiresAt, currentPasswordHash }) =>
+    crypto
+      .createHmac('sha256', secret)
+      .update(`${accountId}:${otp}:${expiresAt}:${currentPasswordHash}`, 'utf8')
+      .digest('hex');
+
+  assert.equal(maskEmailAddress('johnmiko@gmail.com'), 'jo***o@gmail.com');
+  assert.equal(maskEmailAddress('jm@gmail.com'), 'j***@gmail.com');
+
+  const secret = 'test-server-secret';
+  const expiresAt = Date.now() + 600000;
+  const sigOriginal = computeOtpHmac({
+    secret,
+    accountId: 'usr-1',
+    otp: '482915',
+    expiresAt,
+    currentPasswordHash: 'old_hash_abc',
+  });
+
+  // Wrong OTP produces different HMAC
+  const sigWrongOtp = computeOtpHmac({
+    secret,
+    accountId: 'usr-1',
+    otp: '999999',
+    expiresAt,
+    currentPasswordHash: 'old_hash_abc',
+  });
+  assert.notEqual(sigOriginal, sigWrongOtp);
+
+  // Once password is reset and hash rotates, the old OTP signature is automatically invalidated (one-time use)
+  const sigAfterPasswordChange = computeOtpHmac({
+    secret,
+    accountId: 'usr-1',
+    otp: '482915',
+    expiresAt,
+    currentPasswordHash: 'new_hash_xyz',
+  });
+  assert.notEqual(sigOriginal, sigAfterPasswordChange);
 });

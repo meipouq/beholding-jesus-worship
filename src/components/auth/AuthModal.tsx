@@ -11,6 +11,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Mail,
   Music2,
   ShieldCheck,
   User,
@@ -35,6 +36,7 @@ const titles = {
   login: 'Switch account',
   register: 'Create account',
   change: 'Change password',
+  recovery_email: 'Recovery Gmail',
   reset: 'Reset password',
 };
 type Page = keyof typeof titles;
@@ -163,12 +165,23 @@ function ProfileDialog() {
             <div className="profile-caption">Account</div>
             <div className="profile-actions">
               <Action
+                icon={Mail}
+                title="Recovery Gmail"
+                hint={
+                  AuthService.isRealRecoveryEmail(currentUser.email)
+                    ? currentUser.email
+                    : 'Link Gmail for 6-digit password recovery'
+                }
+                disabled={busy}
+                onClick={() => go('recovery_email')}
+              />
+              <Action icon={KeyRound} title="Change password" disabled={busy} onClick={() => go('change')} />
+              <Action
                 icon={ArrowRightLeft}
                 title="Switch account"
                 disabled={busy}
                 onClick={() => go('login')}
               />
-              <Action icon={KeyRound} title="Change password" disabled={busy} onClick={() => go('change')} />
               <Action icon={UserPlus} title="Create account" disabled={busy} onClick={() => go('register')} />
             </div>
             {(isAdmin || !hasAnyAdmin) && (
@@ -284,11 +297,23 @@ function AccountForm({
     loginUser,
     registerUser,
     selfResetPassword,
+    requestGmailResetCode,
+    verifyGmailResetCode,
+    updateRecoveryEmail,
     changeOwnPassword,
     setIsAuthModalOpen,
   } = useWorship();
   const [username, setUsername] = useState(page === 'register' ? '' : switchUsername);
   const [name, setName] = useState('');
+  const [email, setEmail] = useState(
+    page === 'recovery_email' && AuthService.isRealRecoveryEmail(currentUser.email)
+      ? currentUser.email
+      : ''
+  );
+  const [resetMethod, setResetMethod] = useState<'gmail' | 'name'>('gmail');
+  const [challengeToken, setChallengeToken] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [otp, setOtp] = useState('');
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -298,7 +323,12 @@ function AccountForm({
   const [availability, setAvailability] = useState<{ available: boolean; message: string }>();
   const registering = page === 'register';
   const login = page === 'login';
-  const mismatch = !login && confirm.length > 0 && password !== confirm;
+  const recoveryOnly = page === 'recovery_email';
+  const gmailStep1 = page === 'reset' && resetMethod === 'gmail' && !challengeToken;
+  const gmailStep2 = page === 'reset' && resetMethod === 'gmail' && !!challengeToken;
+  const nameReset = page === 'reset' && resetMethod === 'name';
+  const needsNewPassword = page === 'change' || registering || nameReset || gmailStep2;
+  const mismatch = needsNewPassword && confirm.length > 0 && password !== confirm;
   useEffect(() => {
     if (!registering || username.length < 3) return;
     let cancelled = false;
@@ -323,11 +353,18 @@ function AccountForm({
 
   const disabled =
     busy ||
-    (page !== 'change' && !username.trim()) ||
-    ((registering || page === 'reset') && !name.trim()) ||
-    (page === 'change' && !current) ||
-    (registering && availability?.available === false) ||
-    (login ? !password.trim() : password.length < 6 || password !== confirm);
+    (recoveryOnly && !AuthService.isRealRecoveryEmail(email)) ||
+    (gmailStep1 && !username.trim()) ||
+    (gmailStep2 && (otp.length !== 6 || password.length < 6 || password !== confirm)) ||
+    (nameReset && (!username.trim() || !name.trim() || password.length < 6 || password !== confirm)) ||
+    (login && (!username.trim() || !password.trim())) ||
+    (registering &&
+      (!username.trim() ||
+        !name.trim() ||
+        availability?.available === false ||
+        password.length < 6 ||
+        password !== confirm)) ||
+    (page === 'change' && (!current || password.length < 6 || password !== confirm));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -335,11 +372,37 @@ function AccountForm({
     setBusy(true);
     setError('');
     try {
-      if (page === 'change') {
+      if (recoveryOnly) {
+        const res = await updateRecoveryEmail(email);
+        if (res.success) go('profile', 'Recovery Gmail linked (' + res.email + ').');
+        else setError(res.error || 'Could not save recovery Gmail.');
+      } else if (gmailStep1) {
+        const res = await requestGmailResetCode(username);
+        if (res.success && res.challengeToken) {
+          setChallengeToken(res.challengeToken);
+          setMaskedEmail(res.maskedEmail || 'your Gmail');
+          setOtp('');
+        } else {
+          setError(res.error || 'Could not send Gmail verification code.');
+        }
+      } else if (gmailStep2) {
+        const res = await verifyGmailResetCode({
+          challengeToken,
+          otp,
+          newPassword: password,
+        });
+        if (res.success) {
+          const clean = (res.username || username).trim().toLowerCase().replace(/^@/, '');
+          if (!clean.includes('@')) setSwitchUsername(clean);
+          go('login', 'Password verified via Gmail and updated! Sign in with your new password.');
+        } else {
+          setError(res.error || 'Invalid or expired 6-digit code.');
+        }
+      } else if (page === 'change') {
         const res = await changeOwnPassword(current, password);
         if (res.success) go('profile', 'Your password has been updated.');
         else setError(res.error || 'Could not update your password.');
-      } else if (page === 'reset') {
+      } else if (nameReset) {
         const res = await selfResetPassword(username, name, password);
         if (res.success) {
           const clean = username.trim().toLowerCase().replace(/^@/, '');
@@ -352,6 +415,7 @@ function AccountForm({
           : await registerUser({
               username,
               fullName: name,
+              email,
               password,
               roleTitle: role,
               vocalRange: range,
@@ -369,8 +433,34 @@ function AccountForm({
 
   return (
     <form onSubmit={submit}>
+      {page === 'reset' && (
+        <div className="profile-tabs" role="group" aria-label="Password recovery method">
+          <button
+            type="button"
+            aria-pressed={resetMethod === 'gmail'}
+            onClick={() => {
+              setResetMethod('gmail');
+              setError('');
+            }}
+          >
+            <Mail /> Gmail code
+          </button>
+          <button
+            type="button"
+            aria-pressed={resetMethod === 'name'}
+            onClick={() => {
+              setResetMethod('name');
+              setError('');
+            }}
+          >
+            <User /> Verify full name
+          </button>
+        </div>
+      )}
       <p>
-        {login ? (
+        {recoveryOnly ? (
+          'Link your personal Gmail address so you can receive a 6-digit recovery code anytime you forget your password.'
+        ) : login ? (
           isAuthenticated ? (
             <>
               Signed in as{' '}
@@ -380,7 +470,23 @@ function AccountForm({
           ) : (
             'Enter your worship team account details.'
           )
-        ) : page === 'reset' ? (
+        ) : gmailStep1 ? (
+          'Enter your @username or linked Gmail address to receive a 6-digit recovery code.'
+        ) : gmailStep2 ? (
+          <>
+            We sent a 6-digit code to <strong>{maskedEmail}</strong> (expires in 10 minutes).{' '}
+            <button
+              type="button"
+              className="profile-link"
+              onClick={() => {
+                setChallengeToken('');
+                setError('');
+              }}
+            >
+              Change
+            </button>
+          </>
+        ) : nameReset ? (
           'Enter the username and full name exactly as registered.'
         ) : registering ? (
           'Create a worship team profile. You’ll switch to the new account when it’s ready.'
@@ -389,7 +495,17 @@ function AccountForm({
         )}
       </p>
       <fieldset disabled={busy}>
-        {(registering || page === 'reset') && (
+        {recoveryOnly && (
+          <Field
+            label="Personal Gmail address"
+            value={email}
+            onChange={(v) => setEmail(v.trim())}
+            icon={Mail}
+            autoComplete="email"
+            placeholder="yourname@gmail.com"
+          />
+        )}
+        {(registering || nameReset) && (
           <Field
             label="Full name"
             value={name}
@@ -399,16 +515,18 @@ function AccountForm({
             placeholder="Registered full name"
           />
         )}
-        {page !== 'change' && (
+        {(login || registering || nameReset || gmailStep1) && (
           <div>
             <Field
-              label="Username"
-              icon={AtSign}
+              label={gmailStep1 ? 'Username or Gmail' : 'Username'}
+              icon={gmailStep1 ? Mail : AtSign}
               value={username}
               autoComplete="username"
-              placeholder="Enter username"
+              placeholder={gmailStep1 ? 'e.g. mikoworship or you@gmail.com' : 'Enter username'}
               onChange={(value) => {
-                const next = value.toLowerCase().replace(registering ? /[^a-z0-9_.]/g : /\s+/g, '');
+                const next = gmailStep1
+                  ? value.trim()
+                  : value.toLowerCase().replace(registering ? /[^a-z0-9_.]/g : /\s+/g, '');
                 if (next !== username) {
                   setAvailability(undefined);
                   setUsername(next);
@@ -420,6 +538,29 @@ function AccountForm({
                 {availability?.message || 'Checking username…'}
               </small>
             )}
+          </div>
+        )}
+        {registering && (
+          <Field
+            label="Recovery Gmail (optional)"
+            required={false}
+            value={email}
+            onChange={(v) => setEmail(v.trim())}
+            icon={Mail}
+            autoComplete="email"
+            placeholder="yourname@gmail.com"
+          />
+        )}
+        {gmailStep2 && (
+          <div className="profile-otp">
+            <Field
+              label="6-digit code from Gmail"
+              icon={Mail}
+              value={otp}
+              autoComplete="one-time-code"
+              placeholder="000000"
+              onChange={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))}
+            />
           </div>
         )}
         {registering && (
@@ -463,28 +604,30 @@ function AccountForm({
             placeholder="Enter current password"
           />
         )}
-        <Field
-          label={login || registering ? 'Password' : 'New password'}
-          value={password}
-          onChange={setPassword}
-          autoComplete={login ? 'current-password' : 'new-password'}
-          placeholder={login ? 'Enter password' : 'At least 6 characters'}
-          action={
-            login ? (
-              <button
-                type="button"
-                className="profile-link"
-                onClick={() => {
-                  setSwitchUsername(username);
-                  go('reset');
-                }}
-              >
-                Forgot password?
-              </button>
-            ) : null
-          }
-        />
-        {!login && (
+        {(login || needsNewPassword) && (
+          <Field
+            label={login || registering ? 'Password' : 'New password'}
+            value={password}
+            onChange={setPassword}
+            autoComplete={login ? 'current-password' : 'new-password'}
+            placeholder={login ? 'Enter password' : 'At least 6 characters'}
+            action={
+              login ? (
+                <button
+                  type="button"
+                  className="profile-link"
+                  onClick={() => {
+                    setSwitchUsername(username);
+                    go('reset');
+                  }}
+                >
+                  Forgot password?
+                </button>
+              ) : null
+            }
+          />
+        )}
+        {needsNewPassword && (
           <div>
             <Field
               label="Confirm password"
@@ -501,11 +644,17 @@ function AccountForm({
         <button type="submit" disabled={disabled}>
           {busy
             ? 'Please wait…'
-            : page === 'change'
-              ? 'Update password'
-              : login && !isAuthenticated
-                ? 'Sign in'
-                : titles[page]}
+            : recoveryOnly
+              ? 'Save recovery Gmail'
+              : gmailStep1
+                ? 'Send 6-digit code'
+                : gmailStep2
+                  ? 'Verify & save password'
+                  : page === 'change'
+                    ? 'Update password'
+                    : login && !isAuthenticated
+                      ? 'Sign in'
+                      : titles[page]}
           <ArrowRight />
         </button>
         {login && (
@@ -526,6 +675,7 @@ function Field({
   autoComplete,
   icon: Icon = Lock,
   action,
+  required = true,
 }: {
   label: string;
   value: string;
@@ -534,6 +684,7 @@ function Field({
   autoComplete: string;
   icon?: LucideIcon;
   action?: React.ReactNode;
+  required?: boolean;
 }) {
   const [show, setShow] = useState(false);
   const id = React.useId();
@@ -548,7 +699,7 @@ function Field({
         <Icon />
         <input
           id={id}
-          required
+          required={required}
           autoComplete={autoComplete}
           autoCapitalize={autoComplete === 'name' ? 'words' : 'none'}
           spellCheck={false}

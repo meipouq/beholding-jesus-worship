@@ -56,12 +56,26 @@ interface WorshipContextType {
     username: string;
     fullName: string;
     password: string;
+    email?: string;
     roleTitle?: string;
     vocalRange?: TeamMember['vocal_range'];
     instrument?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logoutUser: () => void;
   selfResetPassword: (username: string, fullName: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  requestGmailResetCode: (identifier: string) => Promise<{
+    success: boolean;
+    challengeToken?: string;
+    username?: string;
+    maskedEmail?: string;
+    error?: string;
+  }>;
+  verifyGmailResetCode: (params: {
+    challengeToken: string;
+    otp: string;
+    newPassword: string;
+  }) => Promise<{ success: boolean; username?: string; error?: string }>;
+  updateRecoveryEmail: (newEmail: string) => Promise<{ success: boolean; email?: string; error?: string }>;
   changeOwnPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   adminResetMemberPassword: (params: {
     targetId?: string;
@@ -366,6 +380,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     username: string;
     fullName: string;
     password: string;
+    email?: string;
     roleTitle?: string;
     vocalRange?: TeamMember['vocal_range'];
     instrument?: string;
@@ -456,6 +471,34 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const selfResetPassword = async (username: string, fullName: string, newPassword: string) => {
     return AuthService.selfResetPassword(username, fullName, newPassword);
+  };
+
+  const requestGmailResetCode = async (identifier: string) => {
+    return AuthService.requestGmailResetCode(identifier);
+  };
+
+  const verifyGmailResetCode = async (params: {
+    challengeToken: string;
+    otp: string;
+    newPassword: string;
+  }) => {
+    return AuthService.verifyGmailResetCode(params);
+  };
+
+  const updateRecoveryEmail = async (newEmail: string) => {
+    const res = await AuthService.updateRecoveryEmail(currentUser, newEmail);
+    if (res.success && res.email) {
+      const updatedUser: TeamMember = { ...currentUser, email: res.email };
+      setCurrentUser(updatedUser);
+      StorageService.setCurrentUser(updatedUser);
+      AuthService.saveSession(updatedUser);
+      const existingMember = members.find(m => m.id === currentUser.id);
+      if (existingMember) {
+        setMembers(StorageService.saveMember({ ...existingMember, email: res.email }));
+      }
+      logActivity('linked recovery Gmail');
+    }
+    return res;
   };
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string) => {
@@ -900,6 +943,9 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         registerUser,
         logoutUser,
         selfResetPassword,
+        requestGmailResetCode,
+        verifyGmailResetCode,
+        updateRecoveryEmail,
         changeOwnPassword,
         adminResetMemberPassword,
         appointMemberAdmin,
