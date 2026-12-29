@@ -104,6 +104,20 @@ export function getLineupLifecycleStatus(lineup: ServiceLineup, now = new Date()
   }
 }
 
+/** Keep published services ahead of drafts, then show history most recent first. */
+export function getLineupSchedule(lineups: ServiceLineup[], now = new Date()) {
+  return lineups.map(lineup => {
+    const status = getLineupLifecycleStatus(lineup, now);
+    const { startDate, endDate } = parseServiceDateTime(lineup.service_date, lineup.service_time);
+    const start = startDate.getTime();
+    let group = 0;
+    if (status === 'draft') group = endDate > now ? 1 : 2;
+    if (status === 'completed') group = 3;
+    if (status === 'cancelled') group = 4;
+    return { lineup, status, startDate, group, order: group < 2 ? start : -start };
+  }).sort((a, b) => a.group - b.group || a.order - b.order || a.lineup.id.localeCompare(b.lineup.id));
+}
+
 /**
  * Calculates live countdown to the service start time (or to end time if ongoing)
  */

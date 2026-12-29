@@ -22,7 +22,7 @@ import { ServiceLineup } from '../../types';
 import { LineupBuilderView } from './LineupBuilderView';
 import { LineupPrintModal } from './LineupPrintModal';
 import { LineupShareModal } from './LineupShareModal';
-import { getLineupLifecycleStatus, ComputedLineupStatus } from '../../utils/serviceSchedule';
+import { getLineupSchedule } from '../../utils/serviceSchedule';
 import { formatDisplayTime } from '../../utils/timeFormat';
 
 export const LineupsListView: React.FC = () => {
@@ -41,6 +41,19 @@ export const LineupsListView: React.FC = () => {
   } = useWorship();
 
   const [isBuilding, setIsBuilding] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (isBuilding) return;
+    const refreshSchedule = () => setNow(new Date());
+    refreshSchedule();
+    const timer = window.setInterval(refreshSchedule, 30000);
+    window.addEventListener('focus', refreshSchedule);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshSchedule);
+    };
+  }, [isBuilding]);
 
   useEffect(() => {
     if (shouldOpenLineupBuilder) {
@@ -62,23 +75,12 @@ export const LineupsListView: React.FC = () => {
     );
   }
 
-  const filteredLineups = lineups.filter(l => {
-    if (selectedStatus === 'ALL') return true;
-    const computed = getLineupLifecycleStatus(l);
-    if (selectedStatus === 'upcoming') {
-      return computed === 'upcoming' || computed === 'ongoing';
-    }
-    if (selectedStatus === 'completed') {
-      return computed === 'completed';
-    }
-    if (selectedStatus === 'draft') {
-      return computed === 'draft';
-    }
-    if (selectedStatus === 'cancelled') {
-      return computed === 'cancelled';
-    }
-    return true;
-  });
+  const schedule = getLineupSchedule(lineups, now);
+  const nextService = schedule.find(entry => entry.status === 'upcoming');
+  const filteredLineups = schedule.filter(({ status }) =>
+    selectedStatus === 'ALL' || selectedStatus === status ||
+    (selectedStatus === 'upcoming' && status === 'ongoing')
+  );
 
   const handleCreateNew = () => {
     setActiveLineupId(null);
@@ -90,14 +92,10 @@ export const LineupsListView: React.FC = () => {
     setIsBuilding(true);
   };
 
-  const upcomingCount = lineups.filter(l => {
-    const s = getLineupLifecycleStatus(l);
-    return s === 'upcoming' || s === 'ongoing';
-  }).length;
-
-  const completedCount = lineups.filter(l => getLineupLifecycleStatus(l) === 'completed').length;
-  const draftCount = lineups.filter(l => l.status === 'draft').length;
-  const cancelledCount = lineups.filter(l => l.status === 'cancelled').length;
+  const upcomingCount = schedule.filter(({ status }) => status === 'upcoming' || status === 'ongoing').length;
+  const completedCount = schedule.filter(entry => entry.status === 'completed').length;
+  const draftCount = schedule.filter(entry => entry.status === 'draft').length;
+  const cancelledCount = schedule.filter(entry => entry.status === 'cancelled').length;
 
   return (
     <div className="space-y-5 pb-20 md:pb-8 max-w-7xl mx-auto">
@@ -112,7 +110,7 @@ export const LineupsListView: React.FC = () => {
               Service Lineups
             </h1>
             <p className="text-xs text-[#B8ADA0] mt-0.5 leading-relaxed">
-              Plan, organize, and schedule worship sets with vocal keys and YouTube references.
+              Ongoing and upcoming services appear first, followed by drafts and history.
             </p>
           </div>
         </div>
@@ -202,8 +200,7 @@ export const LineupsListView: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredLineups.map((lineup) => {
-            const computedStatus = getLineupLifecycleStatus(lineup);
+          {filteredLineups.map(({ lineup, status: computedStatus, startDate }) => {
 
             return (
               <div
@@ -221,7 +218,7 @@ export const LineupsListView: React.FC = () => {
                         </span>
                       ) : computedStatus === 'upcoming' ? (
                         <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#79BB8B]/15 text-[#79BB8B] border border-[#79BB8B]/30">
-                          Upcoming
+                          {nextService?.lineup.id === lineup.id ? 'Next up' : 'Upcoming'}
                         </span>
                       ) : computedStatus === 'completed' ? (
                         <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#29231C] text-[#B8ADA0] border border-[#393027]">
@@ -290,7 +287,12 @@ export const LineupsListView: React.FC = () => {
                   {/* Service Date & Time */}
                   <div className="flex items-center gap-1.5 text-xs font-medium text-[#B8ADA0] mt-1.5">
                     <Calendar className="w-4 h-4 text-[#E5AF45]" />
-                    <span>{lineup.service_date}{formatDisplayTime(lineup.service_time) ? ` • ${formatDisplayTime(lineup.service_time)}` : ''}</span>
+                    <span>
+                      {lineup.service_date ? startDate.toLocaleDateString('en-US', {
+                        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+                      }) : 'Date pending'}
+                      {lineup.service_time && ` • ${formatDisplayTime(lineup.service_time)}`}
+                    </span>
                   </div>
 
                   {/* Worship Leader & Author Row */}
