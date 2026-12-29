@@ -70,9 +70,14 @@ interface WorshipContextType {
     maskedEmail?: string;
     error?: string;
   }>;
-  verifyGmailResetCode: (params: {
+  verifyGmailOtpOnly: (params: {
     challengeToken: string;
     otp: string;
+  }) => Promise<{ success: boolean; resetToken?: string; username?: string; error?: string }>;
+  verifyGmailResetCode: (params: {
+    resetToken?: string;
+    challengeToken?: string;
+    otp?: string;
     newPassword: string;
   }) => Promise<{ success: boolean; username?: string; error?: string }>;
   updateRecoveryEmail: (newEmail: string) => Promise<{ success: boolean; email?: string; error?: string }>;
@@ -477,9 +482,17 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return AuthService.requestGmailResetCode(identifier);
   };
 
-  const verifyGmailResetCode = async (params: {
+  const verifyGmailOtpOnly = async (params: {
     challengeToken: string;
     otp: string;
+  }) => {
+    return AuthService.verifyGmailOtpOnly(params);
+  };
+
+  const verifyGmailResetCode = async (params: {
+    resetToken?: string;
+    challengeToken?: string;
+    otp?: string;
     newPassword: string;
   }) => {
     return AuthService.verifyGmailResetCode(params);
@@ -944,6 +957,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         logoutUser,
         selfResetPassword,
         requestGmailResetCode,
+        verifyGmailOtpOnly,
         verifyGmailResetCode,
         updateRecoveryEmail,
         changeOwnPassword,

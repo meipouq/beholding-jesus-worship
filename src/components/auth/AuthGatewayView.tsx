@@ -40,6 +40,7 @@ export const AuthGatewayView: React.FC = () => {
     registerUser,
     selfResetPassword,
     requestGmailResetCode,
+    verifyGmailOtpOnly,
     verifyGmailResetCode
   } = useWorship();
 
@@ -61,9 +62,11 @@ export const AuthGatewayView: React.FC = () => {
   // Reset Password method switcher: 'gmail' (6-digit code) | 'name' (Full Name verification)
   const [resetMethod, setResetMethod] = useState<'gmail' | 'name'>('gmail');
 
-  // Gmail OTP Reset state
+  // Gmail OTP Reset state (strict 3-step flow: Send → Verify Code → New Password)
   const [gmailIdentifier, setGmailIdentifier] = useState('');
   const [gmailChallengeToken, setGmailChallengeToken] = useState<string | null>(null);
+  const [gmailResetToken, setGmailResetToken] = useState<string | null>(null);
+  const [gmailVerifiedUsername, setGmailVerifiedUsername] = useState<string | null>(null);
   const [gmailMaskedHint, setGmailMaskedHint] = useState<string | null>(null);
   const [gmailOtpCode, setGmailOtpCode] = useState('');
   const [gmailNewPassword, setGmailNewPassword] = useState('');
@@ -182,8 +185,12 @@ export const AuthGatewayView: React.FC = () => {
       const res = await requestGmailResetCode(gmailIdentifier);
       if (res.success && res.challengeToken) {
         setGmailChallengeToken(res.challengeToken);
+        setGmailResetToken(null);
+        setGmailVerifiedUsername(res.username || null);
         setGmailMaskedHint(res.maskedEmail || 'your Gmail');
         setGmailOtpCode('');
+        setGmailNewPassword('');
+        setGmailConfirmPassword('');
       } else {
         setGmailError(res.error || 'Could not send Gmail verification code.');
       }
@@ -194,10 +201,37 @@ export const AuthGatewayView: React.FC = () => {
     }
   };
 
-  const handleVerifyGmailCodeSubmit = async (e: React.FormEvent) => {
+  const handleVerifyGmailOtpOnly = async (e: React.FormEvent) => {
     e.preventDefault();
     setGmailError(null);
     if (!gmailChallengeToken) return;
+
+    setGmailBusy(true);
+    try {
+      const res = await verifyGmailOtpOnly({
+        challengeToken: gmailChallengeToken,
+        otp: gmailOtpCode
+      });
+
+      if (res.success && res.resetToken) {
+        setGmailResetToken(res.resetToken);
+        setGmailVerifiedUsername(res.username || gmailVerifiedUsername);
+        setGmailChallengeToken(null);
+        setGmailOtpCode('');
+      } else {
+        setGmailError(res.error || 'Invalid or expired 6-digit code.');
+      }
+    } catch (err: any) {
+      setGmailError(err.message || 'Code verification failed.');
+    } finally {
+      setGmailBusy(false);
+    }
+  };
+
+  const handleSaveGmailNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGmailError(null);
+    if (!gmailResetToken) return;
 
     if (gmailNewPassword !== gmailConfirmPassword) {
       setGmailError('Passwords do not match. Please ensure both fields are identical.');
@@ -207,13 +241,15 @@ export const AuthGatewayView: React.FC = () => {
     setGmailBusy(true);
     try {
       const res = await verifyGmailResetCode({
-        challengeToken: gmailChallengeToken,
-        otp: gmailOtpCode,
+        resetToken: gmailResetToken,
         newPassword: gmailNewPassword
       });
 
       if (res.success) {
-        const cleanUser = (res.username || gmailIdentifier).trim().toLowerCase().replace(/^@/, '');
+        const cleanUser = (res.username || gmailVerifiedUsername || gmailIdentifier)
+          .trim()
+          .toLowerCase()
+          .replace(/^@/, '');
         if (!cleanUser.includes('@')) {
           setLoginUsername(cleanUser);
         }
@@ -223,15 +259,17 @@ export const AuthGatewayView: React.FC = () => {
           `Password verified via Gmail and updated${res.username ? ` for @${res.username}` : ''}! Sign in below.`
         );
         setGmailChallengeToken(null);
+        setGmailResetToken(null);
+        setGmailVerifiedUsername(null);
         setGmailOtpCode('');
         setGmailNewPassword('');
         setGmailConfirmPassword('');
         setViewMode('login');
       } else {
-        setGmailError(res.error || 'Invalid or expired 6-digit code.');
+        setGmailError(res.error || 'Verification session expired. Please request a new code.');
       }
     } catch (err: any) {
-      setGmailError(err.message || 'Verification failed.');
+      setGmailError(err.message || 'Could not update password.');
     } finally {
       setGmailBusy(false);
     }
@@ -584,7 +622,16 @@ export const AuthGatewayView: React.FC = () => {
               {/* Back button */}
               <button
                 type="button"
-                onClick={() => setViewMode('login')}
+                onClick={() => {
+                  setGmailChallengeToken(null);
+                  setGmailResetToken(null);
+                  setGmailVerifiedUsername(null);
+                  setGmailOtpCode('');
+                  setGmailNewPassword('');
+                  setGmailConfirmPassword('');
+                  setGmailError(null);
+                  setViewMode('login');
+                }}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B8ADA0] hover:text-[#FFF5E6] bg-[#29231C] px-3 py-1.5 rounded-full border border-[#393027] shadow-sm transition-all active:scale-95 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -640,10 +687,39 @@ export const AuthGatewayView: React.FC = () => {
                 </button>
               </div>
 
-              {/* METHOD A: GMAIL 6-DIGIT CODE */}
+              {/* METHOD A: GMAIL 6-DIGIT CODE (STRICT 3-STEP FLOW) */}
               {resetMethod === 'gmail' && (
                 <>
-                  {!gmailChallengeToken ? (
+                  {/* Step Progress Pills */}
+                  {(() => {
+                    const step = gmailResetToken ? 3 : gmailChallengeToken ? 2 : 1;
+                    return (
+                      <div className="grid grid-cols-3 gap-1.5 mb-3.5 text-[10px] font-bold">
+                        {[
+                          { n: 1, label: 'Send Code' },
+                          { n: 2, label: 'Verify Code' },
+                          { n: 3, label: 'New Password' }
+                        ].map((s) => (
+                          <div
+                            key={s.n}
+                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-xl border transition-all ${
+                              step === s.n
+                                ? 'bg-[#E5AF45]/20 border-[#E5AF45] text-[#FFC85C]'
+                                : step > s.n
+                                ? 'bg-emerald-950/35 border-[#79BB8B]/40 text-[#79BB8B]'
+                                : 'bg-[#211C17] border-[#393027] text-[#B8ADA0]/70'
+                            }`}
+                          >
+                            <span>{step > s.n ? '✓' : `${s.n}.`}</span>
+                            <span className="truncate">{s.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                  {/* STEP 1: Enter Username or Linked Gmail */}
+                  {!gmailChallengeToken && !gmailResetToken && (
                     <form onSubmit={handleSendGmailCode} className="space-y-3.5">
                       <div className="p-3 rounded-2xl bg-[#211C17] border border-[#E5AF45]/25 text-[11px] text-[#B8ADA0] leading-relaxed">
                         Enter your <strong className="text-[#FFF5E6]">@username</strong> or linked <strong className="text-[#FFF5E6]">Gmail address</strong> and we'll email you a 6-digit recovery code.
@@ -682,19 +758,23 @@ export const AuthGatewayView: React.FC = () => {
                         <span>{gmailBusy ? 'Sending 6-Digit Code...' : 'Send 6-Digit Code to Gmail'}</span>
                       </button>
                     </form>
-                  ) : (
-                    <form onSubmit={handleVerifyGmailCodeSubmit} className="space-y-3">
+                  )}
+
+                  {/* STEP 2: Verify 6-Digit Code ONLY (New Password fields stay hidden until verified) */}
+                  {gmailChallengeToken && !gmailResetToken && (
+                    <form onSubmit={handleVerifyGmailOtpOnly} className="space-y-3.5 animate-fade-in">
                       <div className="p-3 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/35 text-[#79BB8B] text-xs flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2">
                           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                           <span>
-                            Sent 6-digit code to <strong>{gmailMaskedHint}</strong> (expires in 10 mins).
+                            Sent 6-digit code to <strong>{gmailMaskedHint}</strong>. Verify it first to unlock password reset.
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => {
                             setGmailChallengeToken(null);
+                            setGmailOtpCode('');
                             setGmailError(null);
                           }}
                           className="text-[11px] font-bold underline shrink-0 cursor-pointer text-[#FFC85C]"
@@ -712,19 +792,52 @@ export const AuthGatewayView: React.FC = () => {
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          6-Digit Code from Gmail *
+                          Enter 6-Digit Code from Gmail *
                         </label>
                         <input
                           type="text"
                           inputMode="numeric"
+                          autoComplete="one-time-code"
                           maxLength={6}
                           required
+                          autoFocus
                           value={gmailOtpCode}
                           onChange={(e) => setGmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                           placeholder="000000"
-                          className="w-full text-center font-mono text-lg tracking-[0.45em] font-black py-2.5 rounded-2xl border border-[#E5AF45]/60 bg-[#211C17] text-[#FFC85C] focus:outline-none focus:border-[#FFC85C]"
+                          className="w-full text-center font-mono text-xl tracking-[0.5em] font-black py-3 rounded-2xl border border-[#E5AF45]/60 bg-[#211C17] text-[#FFC85C] focus:outline-none focus:border-[#FFC85C]"
                         />
+                        <p className="text-[11px] text-[#B8ADA0] text-center mt-1.5">
+                          Code expires in 10 minutes. Check Spam if you don't see it.
+                        </p>
                       </div>
+
+                      <button
+                        type="submit"
+                        disabled={gmailBusy || gmailOtpCode.length !== 6}
+                        className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>{gmailBusy ? 'Verifying Code...' : 'Verify Code'}</span>
+                      </button>
+                    </form>
+                  )}
+
+                  {/* STEP 3: Create New Password (ONLY shown after server verifies the 6-digit code) */}
+                  {gmailResetToken && (
+                    <form onSubmit={handleSaveGmailNewPassword} className="space-y-3 animate-fade-in">
+                      <div className="p-3 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/35 text-[#79BB8B] text-xs flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>
+                          Code verified{gmailVerifiedUsername ? <> for <strong>@{gmailVerifiedUsername}</strong></> : ''}! Create your new password below.
+                        </span>
+                      </div>
+
+                      {gmailError && (
+                        <div className="p-3 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2 animate-fade-in">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
+                          <span>{gmailError}</span>
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
@@ -735,6 +848,8 @@ export const AuthGatewayView: React.FC = () => {
                           <input
                             type={showGmailPassword ? 'text' : 'password'}
                             required
+                            autoFocus
+                            autoComplete="new-password"
                             value={gmailNewPassword}
                             onChange={(e) => setGmailNewPassword(e.target.value)}
                             placeholder="Enter new password"
@@ -759,6 +874,7 @@ export const AuthGatewayView: React.FC = () => {
                           <input
                             type={showGmailPassword ? 'text' : 'password'}
                             required
+                            autoComplete="new-password"
                             value={gmailConfirmPassword}
                             onChange={(e) => setGmailConfirmPassword(e.target.value)}
                             placeholder="Re-type new password"
@@ -771,20 +887,31 @@ export const AuthGatewayView: React.FC = () => {
                             }`}
                           />
                         </div>
+                        {gmailConfirmPassword && gmailNewPassword !== gmailConfirmPassword && (
+                          <p className="text-[11px] text-[#E57373] font-semibold flex items-center gap-1.5 mt-1.5 px-0.5">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>Passwords do not match.</span>
+                          </p>
+                        )}
+                        {gmailConfirmPassword && gmailNewPassword === gmailConfirmPassword && gmailNewPassword.length >= 6 && (
+                          <p className="text-[11px] text-[#79BB8B] font-semibold flex items-center gap-1.5 mt-1.5 px-0.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Passwords match</span>
+                          </p>
+                        )}
                       </div>
 
                       <button
                         type="submit"
                         disabled={
                           gmailBusy ||
-                          gmailOtpCode.length !== 6 ||
                           gmailNewPassword.length < 6 ||
                           gmailNewPassword !== gmailConfirmPassword
                         }
                         className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer mt-1"
                       >
                         <KeyRound className="w-4 h-4" />
-                        <span>{gmailBusy ? 'Verifying Code...' : 'Verify Code & Save Password'}</span>
+                        <span>{gmailBusy ? 'Saving Password...' : 'Save New Password'}</span>
                       </button>
                     </form>
                   )}

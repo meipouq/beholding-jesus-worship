@@ -62,6 +62,23 @@ export function computeOtpHmac(params: {
   return crypto.createHmac('sha256', params.secret).update(payload, 'utf8').digest('hex');
 }
 
+export function computeVerifiedResetHmac(params: {
+  secret: string;
+  accountId: string;
+  expiresAt: number;
+  currentPasswordHash: string;
+}): string {
+  const payload = `verified:${params.accountId}:${params.expiresAt}:${params.currentPasswordHash}`;
+  return crypto.createHmac('sha256', params.secret).update(payload, 'utf8').digest('hex');
+}
+
+function safeHexEqual(a: string, b: string): boolean {
+  if (!/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b)) return false;
+  const bufA = Buffer.from(a, 'hex');
+  const bufB = Buffer.from(b, 'hex');
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
+
 function hashWorshipPassword(password: string, salt: string): string {
   return crypto
     .createHash('sha256')
@@ -283,21 +300,17 @@ export default async function handler(req: any, res: any) {
     }
 
     // =========================================================================
-    // ACTION 2: VERIFY 6-DIGIT CODE & UPDATE PASSWORD
+    // ACTION 2: VERIFY 6-DIGIT CODE ONLY (unlocks Step 3: Create New Password)
     // =========================================================================
-    if (action === 'verify_and_reset') {
+    if (action === 'verify_code') {
       const challengeToken = String(body?.challengeToken || '').trim();
       const otp = String(body?.otp || '').trim().replace(/\s+/g, '');
-      const newPassword = String(body?.newPassword || '');
 
       if (!challengeToken || !otp) {
         return res.status(400).json({ error: 'Verification code is required.' });
       }
       if (!/^\d{6}$/.test(otp)) {
         return res.status(400).json({ error: 'Please enter a valid 6-digit code.' });
-      }
-      if (!newPassword || newPassword.length < 6) {
-        return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
       }
 
       const parts = challengeToken.split('.');
@@ -346,12 +359,143 @@ export default async function handler(req: any, res: any) {
         currentPasswordHash: account.password_hash || ''
       });
 
-      const sigBufA = Buffer.from(providedSig, 'hex');
-      const sigBufB = Buffer.from(expectedSig, 'hex');
-      const isValidOtp =
-        sigBufA.length === sigBufB.length && crypto.timingSafeEqual(sigBufA, sigBufB);
+      if (!safeHexEqual(providedSig, expectedSig)) {
+        const nextAttempts = (account.failed_attempts || 0) + 1;
+        const lockoutUntil =
+          nextAttempts >= MAX_OTP_ATTEMPTS
+            ? new Date(Date.now() + LOCKOUT_MS).toISOString()
+            : null;
 
-      if (!isValidOtp) {
+        await supabase
+          .from(backend.table)
+          .update({
+            failed_attempts: nextAttempts,
+            lockout_until: lockoutUntil,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', account.id);
+
+        const remaining = Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts);
+        return res.status(400).json({
+          error:
+            remaining > 0
+              ? `Incorrect 6-digit code. ${remaining} attempt(s) remaining.`
+              : 'Too many wrong attempts. Verification locked for 15 minutes.'
+        });
+      }
+
+      // Reset failed attempts once code is confirmed valid
+      if (account.failed_attempts || account.lockout_until) {
+        await supabase
+          .from(backend.table)
+          .update({
+            failed_attempts: 0,
+            lockout_until: null,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', account.id);
+      }
+
+      const resetExpiresAt = Date.now() + OTP_TTL_MS;
+      const resetSig = computeVerifiedResetHmac({
+        secret: otpSecret,
+        accountId: account.id,
+        expiresAt: resetExpiresAt,
+        currentPasswordHash: account.password_hash || ''
+      });
+
+      return res.status(200).json({
+        success: true,
+        resetToken: `${account.id}.${resetExpiresAt}.${resetSig}`,
+        username: account.username
+      });
+    }
+
+    // =========================================================================
+    // ACTION 3: UPDATE PASSWORD (using verified resetToken, or legacy OTP)
+    // =========================================================================
+    if (action === 'verify_and_reset') {
+      const resetToken = String(body?.resetToken || '').trim();
+      const challengeToken = String(body?.challengeToken || '').trim();
+      const otp = String(body?.otp || '').trim().replace(/\s+/g, '');
+      const newPassword = String(body?.newPassword || '');
+
+      if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+      }
+
+      const usingVerifiedToken = Boolean(resetToken);
+      const tokenToParse = usingVerifiedToken ? resetToken : challengeToken;
+
+      if (!tokenToParse) {
+        return res.status(400).json({ error: 'Please verify your 6-digit code first.' });
+      }
+      if (!usingVerifiedToken && !/^\d{6}$/.test(otp)) {
+        return res.status(400).json({ error: 'Please enter a valid 6-digit code.' });
+      }
+
+      const parts = tokenToParse.split('.');
+      if (parts.length !== 3) {
+        return res.status(400).json({ error: 'Invalid verification session. Please request a new code.' });
+      }
+
+      const [accountId, expiresRaw, providedSig] = parts;
+      const expiresAt = Number(expiresRaw);
+
+      if (!accountId || !Number.isFinite(expiresAt) || Date.now() > expiresAt) {
+        return res.status(400).json({
+          error: usingVerifiedToken
+            ? 'Your verification session has expired (10-minute limit). Please request a new code.'
+            : 'This 6-digit code has expired (10-minute limit). Please request a new code.'
+        });
+      }
+
+      const backend = await resolveWorshipAuthTable(supabase);
+      if (!backend.dedicated && !backend.teamIds.has(accountId)) {
+        return res.status(403).json({ error: 'Invalid Worship Team account.' });
+      }
+
+      const { data: rows, error: fetchErr } = await supabase
+        .from(backend.table)
+        .select('*')
+        .eq('id', accountId)
+        .limit(1);
+
+      if (fetchErr || !rows || rows.length === 0) {
+        return res.status(404).json({ error: 'Worship Team account not found.' });
+      }
+
+      const account = rows[0];
+
+      if (account.lockout_until && new Date(account.lockout_until).getTime() > Date.now()) {
+        const minsLeft = Math.ceil((new Date(account.lockout_until).getTime() - Date.now()) / 60000);
+        return res.status(429).json({
+          error: `Account verification temporarily locked. Try again in ${minsLeft} minute(s).`
+        });
+      }
+
+      const expectedSig = usingVerifiedToken
+        ? computeVerifiedResetHmac({
+            secret: otpSecret,
+            accountId: account.id,
+            expiresAt,
+            currentPasswordHash: account.password_hash || ''
+          })
+        : computeOtpHmac({
+            secret: otpSecret,
+            accountId: account.id,
+            otp,
+            expiresAt,
+            currentPasswordHash: account.password_hash || ''
+          });
+
+      if (!safeHexEqual(providedSig, expectedSig)) {
+        if (usingVerifiedToken) {
+          return res.status(400).json({
+            error: 'Verification token is invalid or already used. Please request a new code.'
+          });
+        }
+
         const nextAttempts = (account.failed_attempts || 0) + 1;
         const lockoutUntil =
           nextAttempts >= MAX_OTP_ATTEMPTS

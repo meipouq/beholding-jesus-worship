@@ -1214,14 +1214,64 @@ export class AuthService {
     }
   }
 
-  // 20. Verify 6-Digit Gmail Code & Save New Password
-  static async verifyGmailResetCode(params: {
+  // 20. Verify 6-Digit Gmail Code Only (returns short-lived resetToken to unlock Step 3)
+  static async verifyGmailOtpOnly(params: {
     challengeToken: string;
     otp: string;
-    newPassword: string;
-  }): Promise<{ success: boolean; username?: string; error?: string }> {
+  }): Promise<{ success: boolean; resetToken?: string; username?: string; error?: string }> {
     if (!params.otp || !/^\d{6}$/.test(params.otp.trim())) {
       return { success: false, error: 'Please enter the 6-digit code from your Gmail.' };
+    }
+
+    try {
+      const resp = await fetch('/api/password-recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify_code',
+          challengeToken: params.challengeToken,
+          otp: params.otp.trim()
+        })
+      });
+
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          success: false,
+          error: 'Verification API did not respond with JSON. Please check your connection.'
+        };
+      }
+
+      const data = await resp.json();
+      if (!resp.ok || !data.success || !data.resetToken) {
+        return {
+          success: false,
+          error: data.error || 'Invalid or expired 6-digit code.'
+        };
+      }
+
+      return {
+        success: true,
+        resetToken: data.resetToken,
+        username: data.username
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Network error while verifying code.'
+      };
+    }
+  }
+
+  // 21. Save New Password using verified resetToken (or legacy challengeToken + otp)
+  static async verifyGmailResetCode(params: {
+    resetToken?: string;
+    challengeToken?: string;
+    otp?: string;
+    newPassword: string;
+  }): Promise<{ success: boolean; username?: string; error?: string }> {
+    if (!params.resetToken && (!params.otp || !/^\d{6}$/.test(params.otp.trim()))) {
+      return { success: false, error: 'Please verify your 6-digit code first.' };
     }
     if (!params.newPassword || params.newPassword.length < 6) {
       return { success: false, error: 'New password must be at least 6 characters long.' };
@@ -1233,8 +1283,9 @@ export class AuthService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'verify_and_reset',
+          resetToken: params.resetToken,
           challengeToken: params.challengeToken,
-          otp: params.otp.trim(),
+          otp: params.otp?.trim(),
           newPassword: params.newPassword
         })
       });
@@ -1251,7 +1302,7 @@ export class AuthService {
       if (!resp.ok || !data.success) {
         return {
           success: false,
-          error: data.error || 'Invalid or expired 6-digit code.'
+          error: data.error || 'Verification session expired or invalid. Please request a new code.'
         };
       }
 
@@ -1262,7 +1313,7 @@ export class AuthService {
     } catch (err: any) {
       return {
         success: false,
-        error: err?.message || 'Network error while verifying code.'
+        error: err?.message || 'Network error while saving your new password.'
       };
     }
   }

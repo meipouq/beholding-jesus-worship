@@ -298,6 +298,7 @@ function AccountForm({
     registerUser,
     selfResetPassword,
     requestGmailResetCode,
+    verifyGmailOtpOnly,
     verifyGmailResetCode,
     updateRecoveryEmail,
     changeOwnPassword,
@@ -312,6 +313,8 @@ function AccountForm({
   );
   const [resetMethod, setResetMethod] = useState<'gmail' | 'name'>('gmail');
   const [challengeToken, setChallengeToken] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [verifiedUsername, setVerifiedUsername] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [current, setCurrent] = useState('');
@@ -324,10 +327,11 @@ function AccountForm({
   const registering = page === 'register';
   const login = page === 'login';
   const recoveryOnly = page === 'recovery_email';
-  const gmailStep1 = page === 'reset' && resetMethod === 'gmail' && !challengeToken;
-  const gmailStep2 = page === 'reset' && resetMethod === 'gmail' && !!challengeToken;
+  const gmailStep1 = page === 'reset' && resetMethod === 'gmail' && !challengeToken && !resetToken;
+  const gmailStep2 = page === 'reset' && resetMethod === 'gmail' && !!challengeToken && !resetToken;
+  const gmailStep3 = page === 'reset' && resetMethod === 'gmail' && !!resetToken;
   const nameReset = page === 'reset' && resetMethod === 'name';
-  const needsNewPassword = page === 'change' || registering || nameReset || gmailStep2;
+  const needsNewPassword = page === 'change' || registering || nameReset || gmailStep3;
   const mismatch = needsNewPassword && confirm.length > 0 && password !== confirm;
   useEffect(() => {
     if (!registering || username.length < 3) return;
@@ -355,7 +359,8 @@ function AccountForm({
     busy ||
     (recoveryOnly && !AuthService.isRealRecoveryEmail(email)) ||
     (gmailStep1 && !username.trim()) ||
-    (gmailStep2 && (otp.length !== 6 || password.length < 6 || password !== confirm)) ||
+    (gmailStep2 && otp.length !== 6) ||
+    (gmailStep3 && (password.length < 6 || password !== confirm)) ||
     (nameReset && (!username.trim() || !name.trim() || password.length < 6 || password !== confirm)) ||
     (login && (!username.trim() || !password.trim())) ||
     (registering &&
@@ -380,23 +385,39 @@ function AccountForm({
         const res = await requestGmailResetCode(username);
         if (res.success && res.challengeToken) {
           setChallengeToken(res.challengeToken);
+          setResetToken('');
+          setVerifiedUsername(res.username || '');
           setMaskedEmail(res.maskedEmail || 'your Gmail');
           setOtp('');
+          setPassword('');
+          setConfirm('');
         } else {
           setError(res.error || 'Could not send Gmail verification code.');
         }
       } else if (gmailStep2) {
-        const res = await verifyGmailResetCode({
+        const res = await verifyGmailOtpOnly({
           challengeToken,
           otp,
+        });
+        if (res.success && res.resetToken) {
+          setResetToken(res.resetToken);
+          setVerifiedUsername(res.username || verifiedUsername);
+          setChallengeToken('');
+          setOtp('');
+        } else {
+          setError(res.error || 'Invalid or expired 6-digit code.');
+        }
+      } else if (gmailStep3) {
+        const res = await verifyGmailResetCode({
+          resetToken,
           newPassword: password,
         });
         if (res.success) {
-          const clean = (res.username || username).trim().toLowerCase().replace(/^@/, '');
+          const clean = (res.username || verifiedUsername || username).trim().toLowerCase().replace(/^@/, '');
           if (!clean.includes('@')) setSwitchUsername(clean);
           go('login', 'Password verified via Gmail and updated! Sign in with your new password.');
         } else {
-          setError(res.error || 'Invalid or expired 6-digit code.');
+          setError(res.error || 'Verification session expired. Please request a new code.');
         }
       } else if (page === 'change') {
         const res = await changeOwnPassword(current, password);
@@ -457,6 +478,19 @@ function AccountForm({
           </button>
         </div>
       )}
+      {page === 'reset' && resetMethod === 'gmail' && (
+        <div className="profile-steps" aria-label="Recovery progress">
+          <span data-state={gmailStep1 ? 'active' : 'done'}>
+            {gmailStep1 ? '1.' : '✓'} Send code
+          </span>
+          <span data-state={gmailStep2 ? 'active' : gmailStep3 ? 'done' : 'pending'}>
+            {gmailStep3 ? '✓' : '2.'} Verify code
+          </span>
+          <span data-state={gmailStep3 ? 'active' : 'pending'}>
+            3. New password
+          </span>
+        </div>
+      )}
       <p>
         {recoveryOnly ? (
           'Link your personal Gmail address so you can receive a 6-digit recovery code anytime you forget your password.'
@@ -474,17 +508,22 @@ function AccountForm({
           'Enter your @username or linked Gmail address to receive a 6-digit recovery code.'
         ) : gmailStep2 ? (
           <>
-            We sent a 6-digit code to <strong>{maskedEmail}</strong> (expires in 10 minutes).{' '}
+            We sent a 6-digit code to <strong>{maskedEmail}</strong>. Verify it below to unlock password reset.{' '}
             <button
               type="button"
               className="profile-link"
               onClick={() => {
                 setChallengeToken('');
+                setOtp('');
                 setError('');
               }}
             >
               Change
             </button>
+          </>
+        ) : gmailStep3 ? (
+          <>
+            Code verified{verifiedUsername ? <> for <strong>@{verifiedUsername}</strong></> : ''}! Now create your new password.
           </>
         ) : nameReset ? (
           'Enter the username and full name exactly as registered.'
@@ -649,8 +688,10 @@ function AccountForm({
               : gmailStep1
                 ? 'Send 6-digit code'
                 : gmailStep2
-                  ? 'Verify & save password'
-                  : page === 'change'
+                  ? 'Verify code'
+                  : gmailStep3
+                    ? 'Save new password'
+                    : page === 'change'
                     ? 'Update password'
                     : login && !isAuthenticated
                       ? 'Sign in'

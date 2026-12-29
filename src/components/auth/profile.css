@@ -353,6 +353,35 @@ body:has(.profile-dialog[open]) {
   font-weight: 700;
   font-size: 19px;
 }
+.profile-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.profile-steps span {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #181410;
+  color: #9e9081;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-steps span[data-state='active'] {
+  border-color: var(--gold);
+  background: #e5af4522;
+  color: #ffd784;
+}
+.profile-steps span[data-state='done'] {
+  border-color: #79bb8b66;
+  background: #213328;
+  color: #a3dfb7;
+}
 @media (hover: hover) {
   .profile-body button:enabled:hover {
     background-color: #392f25;

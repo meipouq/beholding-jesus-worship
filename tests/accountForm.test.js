@@ -207,3 +207,44 @@ test('Gmail Recovery: Masks email address safely and invalidates OTP token once 
   });
   assert.notEqual(sigOriginal, sigAfterPasswordChange);
 });
+
+test('Gmail Recovery 3-Step: Verified resetToken signature is domain-separated from OTP challengeToken', () => {
+  const computeOtpHmac = ({ secret, accountId, otp, expiresAt, currentPasswordHash }) =>
+    crypto
+      .createHmac('sha256', secret)
+      .update(`${accountId}:${otp}:${expiresAt}:${currentPasswordHash}`, 'utf8')
+      .digest('hex');
+
+  const computeVerifiedResetHmac = ({ secret, accountId, expiresAt, currentPasswordHash }) =>
+    crypto
+      .createHmac('sha256', secret)
+      .update(`verified:${accountId}:${expiresAt}:${currentPasswordHash}`, 'utf8')
+      .digest('hex');
+
+  const secret = 'test-server-secret';
+  const expiresAt = Date.now() + 600000;
+  const challengeSig = computeOtpHmac({
+    secret,
+    accountId: 'usr-1',
+    otp: '482915',
+    expiresAt,
+    currentPasswordHash: 'hash_v1',
+  });
+  const verifiedSig = computeVerifiedResetHmac({
+    secret,
+    accountId: 'usr-1',
+    expiresAt,
+    currentPasswordHash: 'hash_v1',
+  });
+  const verifiedSigAfterChange = computeVerifiedResetHmac({
+    secret,
+    accountId: 'usr-1',
+    expiresAt,
+    currentPasswordHash: 'hash_v2',
+  });
+
+  // Cannot substitute an unverified challengeToken as a verified resetToken
+  assert.notEqual(challengeSig, verifiedSig);
+  // Once password hash rotates, the verified resetToken is automatically invalidated
+  assert.notEqual(verifiedSig, verifiedSigAfterChange);
+});
