@@ -181,7 +181,9 @@ export const Header: React.FC = () => {
           <button
             onClick={() => setIsUserModalOpen(true)}
             className="flex items-center gap-2.5 py-1.5 pl-1.5 pr-3 sm:pr-3.5 rounded-2xl bg-[#211C17] hover:bg-[#29231C] border border-[#393027] hover:border-[#E5AF45]/60 shadow-2xs transition-all duration-200 active:scale-[0.98] group cursor-pointer"
-            title="Account Portal • Log In / Switch Account"
+            title="My profile"
+            aria-label="Open my profile"
+            aria-haspopup="dialog"
           >
             <AvatarFrame id={currentUser.id}>
               <div className="w-8 h-8 rounded-xl bg-[#181510] border border-[#393027] flex items-center justify-center text-xs font-black tracking-wider shrink-0 overflow-hidden shadow-2xs ring-1 ring-[#E5AF45]/40 group-hover:ring-[#E5AF45] transition-all">
