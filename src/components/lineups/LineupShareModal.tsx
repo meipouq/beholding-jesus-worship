@@ -1,13 +1,14 @@
 import React, { useState, useRef } from 'react';
 import {
   X,
-  Share2,
+  Share2, Link2,
   Download,
   Check,
   Image as ImageIcon,
   MessageCircle,
   Loader2
 } from 'lucide-react';
+import { songSections } from '../../utils/lineupCard';
 import html2canvas from 'html2canvas';
 import { ServiceLineup } from '../../types';
 import { formatDisplayTime } from '../../utils/timeFormat';
@@ -18,7 +19,7 @@ interface LineupShareModalProps {
 }
 
 export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onClose }) => {
-  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>(() => window.innerWidth < 768 ? 'portrait' : 'landscape');
   const [themeMode, setThemeMode] = useState<'dark' | 'warm'>('dark');
   const [isExporting, setIsExporting] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
@@ -29,6 +30,15 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
 
   const isLandscape = orientation === 'landscape';
   const isDark = themeMode === 'dark';
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [previewWidth, setPreviewWidth] = useState(0);
+  React.useEffect(() => {
+    const preview = previewRef.current;
+    if (!preview) return;
+    const observer = new ResizeObserver(([entry]) => setPreviewWidth(entry.contentRect.width));
+    observer.observe(preview);
+    return () => observer.disconnect();
+  }, []);
 
   // Helper to format date nicely
   const formatHeroDate = (dateStr?: string): string => {
@@ -52,17 +62,19 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
   const totalSongsCount = lineup.songs?.length || 0;
   const isPublished = lineup.status === 'published';
 
-  // Group songs dynamically into categories (e.g. JOYFUL, SOLEMN)
-  const categorizedSongs: { [category: string]: typeof lineup.songs } = {};
-  if (lineup.songs && lineup.songs.length > 0) {
-    lineup.songs.forEach((song) => {
-      const cat = (song.category || 'JOYFUL').trim().toUpperCase();
-      if (!categorizedSongs[cat]) {
-        categorizedSongs[cat] = [];
-      }
-      categorizedSongs[cat].push(song);
-    });
-  }
+  const sections = songSections(lineup.songs);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const copyLink = async () => {
+    const url = new URL('/', window.location.origin);
+    url.searchParams.set('lineup', lineup.id);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      window.prompt('Copy this lineup link for signed-in team members', url.href);
+    }
+  };
 
   // Generate formatted text for Messenger / SMS
   const generateMessengerText = () => {
@@ -85,11 +97,11 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
     text += `🎵 WORSHIP SERVICE SETLIST:\n`;
 
     let songNum = 1;
-    Object.entries(categorizedSongs).forEach(([category, songsList]) => {
+    sections.forEach(({category, songs: songsList}) => {
       text += `\n[ ${category} ]\n`;
       (songsList || []).forEach((s) => {
         const key = s.selected_key || s.original_key;
-        text += `${songNum}. ${s.title} (Key ${key})`;
+        text += `${songNum}. ${s.title}${s.artist ? ` – ${s.artist}` : ''} (Key ${key || "TBD"})`;
         if (s.assigned_vocalist_name) {
           text += ` — ${s.assigned_vocalist_name}`;
         }
@@ -122,7 +134,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
       setCopiedText(true);
       setTimeout(() => setCopiedText(false), 2500);
     } catch (err) {
-      console.error('Copy text failed:', err);
+      window.prompt('Copy this text for Messenger', generateMessengerText());
     }
   };
 
@@ -173,6 +185,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
             clonedCard.parentElement.style.overflow = 'visible';
             clonedCard.parentElement.scrollLeft = 0;
             clonedCard.parentElement.scrollTop = 0;
+            clonedCard.style.zoom = '1';
             clonedCard.style.margin = '0 auto';
             clonedCard.style.position = 'relative';
             clonedCard.style.left = '0';
@@ -283,7 +296,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
       onClick={onClose}
     >
       <div
-        className="bg-[#211C17] rounded-3xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-2xl border border-[#393027] animate-slide-up overflow-hidden my-auto"
+        className="bg-[#211C17] rounded-3xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-2xl border border-[#393027] animate-slide-up overflow-y-auto my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Control Bar */}
@@ -294,10 +307,10 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-[#FFF5E6] leading-tight">
-                Share Lineup & Save as Photo
+                Share lineup
               </h2>
               <p className="text-xs text-[#B8ADA0] mt-0.5">
-                Download a high-resolution landscape photo card or copy formatted text for Messenger
+                Share a photo, Messenger text or a link for signed-in members.
               </p>
             </div>
           </div>
@@ -359,6 +372,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
 
             <button
               onClick={onClose}
+              aria-label="Close sharing"
               className="p-2 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C]"
             >
               <X className="w-5 h-5" />
@@ -424,7 +438,10 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={copyLink} className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#29231C] text-[#E5AF45] text-xs font-bold border border-[#393027]">
+              <Link2 size={16}/> {copiedLink ? 'Link copied!' : 'Copy lineup link'}
+            </button>
             {/* Copy Messenger Text */}
             <button
               onClick={handleCopyText}
@@ -447,19 +464,20 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
 
         {/* Small Screen HD Hint */}
         <div className="px-4 py-1.5 bg-[#181510] border-b border-[#393027] text-[11px] text-[#B8ADA0] font-semibold flex items-center justify-between">
-          <span>↔️ Swipe horizontally to preview full card</span>
+          <span>Photo preview</span>
           <span className="text-[10px] text-[#E5AF45] font-bold bg-[#29231C] border border-[#393027] px-2 py-0.5 rounded-md">
-            HD Output: {isLandscape ? '1040px Landscape' : '640px Portrait'}
+            {isLandscape ? 'Landscape · 2080 px' : 'Portrait · 1280 px'}
           </span>
         </div>
 
         {/* Card Preview Container */}
-        <div className="flex-1 overflow-x-auto overflow-y-auto p-3 sm:p-6 md:p-8 bg-[#100E0B] flex justify-center items-start">
+        <div ref={previewRef} className="flex-1 min-h-40 overflow-auto p-3 sm:p-6 md:p-8 bg-[#100E0B] flex justify-center items-start">
           {/* THE EXPORTABLE GRAPHIC CARD */}
           <div
             ref={cardRef}
             data-export-card="true"
             style={{
+              zoom: previewWidth ? Math.min(1, previewWidth / (isLandscape ? 1040 : 640)) : 1,
               width: isLandscape ? '1040px' : '640px',
               minWidth: isLandscape ? '1040px' : '640px',
               maxWidth: isLandscape ? '1040px' : '640px',
@@ -765,8 +783,8 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
               </div>
             ) : (
               <div style={{ marginTop: '20px' }}>
-                {Object.entries(categorizedSongs).map(([categoryName, songItems]) => (
-                  <div key={categoryName} style={{ marginBottom: '18px' }}>
+                {sections.map(({category: categoryName, songs: songItems, offset}) => (
+                  <div key={offset} style={{ marginBottom: '18px' }}>
                     {/* Category Header Row: JOYFUL        2 SONGS */}
                     <div
                       style={{
@@ -811,7 +829,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
                       }}
                     >
                       {songItems.map((song) => {
-                        const selectedKey = song.selected_key || song.original_key || 'G';
+                        const selectedKey = song.selected_key || song.original_key || '—';
                         const isTwoCol = isLandscape && (lineup.songs?.length || 0) > 3;
 
                         return (
@@ -923,36 +941,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
                               </div>
                             </div>
 
-                            {/* Right: Circular Gold Play Icon (Perfect geometry & centered) */}
-                            <div
-                              style={{
-                                width: '34px',
-                                height: '34px',
-                                minWidth: '34px',
-                                minHeight: '34px',
-                                borderRadius: '50%',
-                                backgroundColor: '#E5AF45',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0
-                              }}
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                style={{
-                                  width: '13px',
-                                  height: '13px',
-                                  fill: '#100E0B',
-                                  stroke: '#100E0B',
-                                  strokeWidth: '1.5',
-                                  marginLeft: '2px',
-                                  display: 'block'
-                                }}
-                              >
-                                <polygon points="6 3 20 12 6 21 6 3" />
-                              </svg>
-                            </div>
+
                           </div>
                         );
                       })}

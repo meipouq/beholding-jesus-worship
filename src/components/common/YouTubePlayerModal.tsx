@@ -1,3 +1,4 @@
+import { youtubeVideoId } from '../../utils/lineupCard';
 import React from 'react';
 import { X, ExternalLink, Play, AlertCircle } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
@@ -7,29 +8,8 @@ export const YouTubePlayerModal: React.FC = () => {
 
   if (!activeVideo) return null;
 
-  // Extract YouTube ID
-  const getEmbedUrl = (url: string) => {
-    try {
-      if (url.includes('embed/')) {
-        return url;
-      }
-      let videoId = '';
-      if (url.includes('youtu.be/')) {
-        videoId = url.split('youtu.be/')[1]?.split('?')[0]?.split('&')[0];
-      } else if (url.includes('v=')) {
-        videoId = url.split('v=')[1]?.split('&')[0];
-      }
-      if (videoId) {
-        return `https://www.youtube.com/embed/${videoId}?autoplay=1`;
-      }
-      return url;
-    } catch {
-      return url;
-    }
-  };
-
-  const embedUrl = getEmbedUrl(activeVideo.url);
-  const isEmbeddable = embedUrl.includes('youtube.com/embed/');
+  const videoId = youtubeVideoId(activeVideo.url);
+  const embedUrl = videoId ? 'https://www.youtube.com/embed/' + videoId + '?autoplay=1' : undefined;
 
   return (
     <div
@@ -62,6 +42,7 @@ export const YouTubePlayerModal: React.FC = () => {
             </a>
             <button
               onClick={closeVideo}
+              aria-label="Close video"
               className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C] transition-colors"
             >
               <X className="w-5 h-5" />
@@ -71,7 +52,7 @@ export const YouTubePlayerModal: React.FC = () => {
 
         {/* Video Player */}
         <div className="mt-4 aspect-video w-full rounded-2xl overflow-hidden bg-[#100E0B] border border-[#393027]">
-          {isEmbeddable ? (
+          {embedUrl ? (
             <iframe
               src={embedUrl}
               title={activeVideo.title}
@@ -98,7 +79,7 @@ export const YouTubePlayerModal: React.FC = () => {
 
         <div className="mt-3 flex items-center justify-between text-[11px] text-[#B8ADA0]">
           <span>Beholding Jesus Worship Team • Reference Player</span>
-          <span className="truncate max-w-[240px] text-[#B8ADA0]/80">{activeVideo.url}</span>
+
         </div>
       </div>
     </div>

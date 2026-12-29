@@ -1,407 +1,391 @@
-import { LeaderNames, SongLead } from '../common/RoleIdentity';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  ListMusic,
   Plus,
-  Calendar,
-  Clock,
-  User,
+  CalendarDays,
+  Crown,
   Copy,
   Printer,
-  Edit2,
+  Pencil,
   Trash2,
   CheckCircle2,
-  ArrowRight,
   Share2,
   Ban,
   RotateCcw,
-  Radio
+  Ellipsis,
+  Play,
+  Sun,
+  Moon,
+  Music2,
+  X,
+  ChevronDown,
+  FileMusic,
 } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
-import { ServiceLineup } from '../../types';
+import type { ServiceLineup } from '../../types';
+import { LeaderNames, SongLead } from '../common/RoleIdentity';
 import { LineupBuilderView } from './LineupBuilderView';
 import { LineupPrintModal } from './LineupPrintModal';
 import { LineupShareModal } from './LineupShareModal';
 import { getLineupSchedule } from '../../utils/serviceSchedule';
 import { formatDisplayTime } from '../../utils/timeFormat';
+import { songSections, youtubeVideoId } from '../../utils/lineupCard';
+import './lineup-cards.css';
+
+const filters = ['All', 'Upcoming', 'Drafts', 'Completed', 'Cancelled'] as const;
+type Filter = (typeof filters)[number];
+type Entry = ReturnType<typeof getLineupSchedule>[number];
+
+function LineupCard({
+  entry,
+  next,
+  onEdit,
+  onPrint,
+  onShare,
+}: {
+  entry: Entry;
+  next: boolean;
+  onEdit: () => void;
+  onPrint: () => void;
+  onShare: () => void;
+}) {
+  const { lineup, status, startDate } = entry;
+  const {
+    songs,
+    playVideo,
+    openChords,
+    duplicateLineup,
+    deleteLineup,
+    cancelLineup,
+    completeLineup,
+    publishLineup,
+  } = useWorship();
+  const menu = useRef<HTMLDialogElement>(null);
+  const total = lineup.songs?.length || 0;
+  const featured = next || status === 'ongoing';
+  const action = (callback: () => void) => () => {
+    menu.current?.close();
+    callback();
+  };
+  return (
+    <article className={'set-card' + (featured ? ' is-featured' : '')}>
+      <header>
+        <div>
+          <span className={'set-state ' + status}>{next ? 'Next up' : status}</span>
+          <h2>{lineup.title}</h2>
+        </div>
+        <button
+          className="set-more"
+          aria-label={'Actions for ' + lineup.title}
+          aria-haspopup="dialog"
+          onClick={() => menu.current?.showModal()}
+        >
+          <Ellipsis />
+        </button>
+      </header>
+      <div className="set-meta">
+        <CalendarDays />
+        <span>
+          {lineup.service_date
+            ? startDate.toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
+            : 'Date pending'}
+          {lineup.service_time && '  ·  ' + formatDisplayTime(lineup.service_time)}
+        </span>
+      </div>
+      <div className="set-meta set-lead">
+        <Crown />
+        <span>
+          <span className="sr-only">Worship leader </span>
+          <LeaderNames lineup={lineup} fallback="Leader pending" />
+        </span>
+      </div>
+      {songSections(lineup.songs).map(({ category, songs: items, offset }) => {
+        const Icon = category === 'JOYFUL' ? Sun : category === 'SOLEMN' ? Moon : Music2;
+        return (
+          <section key={offset} className="set-section">
+            <h3 className={category === 'SOLEMN' ? 'solemn' : ''}>
+              <Icon />
+              {category}
+            </h3>
+            {items.map((item, i) => {
+              const original = songs.find((s) => s.id === item.song_id);
+              const video = youtubeVideoId(item.youtube_url ?? original?.youtube_url);
+              const artist = item.artist || original?.artist;
+              const key = item.selected_key || item.original_key || original?.original_key || '—';
+              return (
+                <div className="set-track" key={item.id || i}>
+                  <details>
+                    <summary>
+                      <span className="set-num">{String(offset + i + 1).padStart(2, '0')}</span>
+                      <span className="set-title">
+                        {item.title}
+                        {artist && <small>{artist}</small>}
+                      </span>
+                      <span className="set-key">
+                        <span className="sr-only">Key </span>
+                        {key}
+                      </span>
+                    </summary>
+                    <div className="set-info">
+                      <div>
+                        Lead · <SongLead song={item} lineup={lineup} />
+                      </div>
+                      {item.original_key && <div>Original key · {item.original_key}</div>}
+                      {original?.tempo_bpm && <div>{original.tempo_bpm} BPM</div>}
+                      {item.notes && <p>{item.notes}</p>}
+                      {original && (original.chords || original.lyrics) && (
+                        <button onClick={() => openChords(original)}>
+                          <FileMusic />
+                          Lyrics &amp; chords
+                        </button>
+                      )}
+                    </div>
+                  </details>
+                  {video && (
+                    <button
+                      className="set-play"
+                      aria-label={'Play ' + item.title + ' on YouTube'}
+                      onClick={() => playVideo(item.title, 'https://www.youtube.com/watch?v=' + video)}
+                    >
+                      <Play fill="currentColor" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+      {!total && (
+        <button className="set-empty" onClick={onEdit}>
+          <Plus /> Add songs
+        </button>
+      )}
+      <footer>
+        <span>
+          <Music2 />
+          {total} {total === 1 ? 'song' : 'songs'}
+        </span>
+        <button onClick={onShare}>
+          <Share2 /> Share
+        </button>
+      </footer>
+      <dialog
+        className="set-menu"
+        ref={menu}
+        aria-label="Lineup actions"
+        onClick={(e) => {
+          if (e.target === menu.current) menu.current.close();
+        }}
+      >
+        <div>
+          <header>
+            <h2>{lineup.title}</h2>
+            <button aria-label="Close actions" onClick={() => menu.current?.close()}>
+              <X />
+            </button>
+          </header>
+          <button onClick={action(onEdit)}>
+            <Pencil />
+            Edit lineup
+          </button>
+          <button
+            onClick={action(() => {
+              duplicateLineup(lineup.id);
+              window.alert('Copy saved in Drafts.');
+            })}
+          >
+            <Copy />
+            Duplicate
+          </button>
+          <button onClick={action(onShare)}>
+            <Share2 />
+            Share lineup
+          </button>
+          <button onClick={action(onPrint)}>
+            <Printer />
+            Print setlist
+          </button>
+          {status !== 'completed' && status !== 'cancelled' && (
+            <button
+              onClick={action(() => {
+                if (window.confirm('Mark “' + lineup.title + '” as completed?')) completeLineup(lineup.id);
+              })}
+            >
+              <CheckCircle2 />
+              Mark completed
+            </button>
+          )}
+          {status === 'cancelled' ? (
+            <button onClick={action(() => publishLineup(lineup.id))}>
+              <RotateCcw />
+              Re-publish
+            </button>
+          ) : (
+            <button
+              onClick={action(() => {
+                if (window.confirm('Cancel “' + lineup.title + '”?')) cancelLineup(lineup.id);
+              })}
+            >
+              <Ban />
+              Cancel service
+            </button>
+          )}
+          <button
+            className="danger"
+            onClick={action(() => {
+              if (window.confirm('Delete “' + lineup.title + '”? This cannot be undone.'))
+                deleteLineup(lineup.id);
+            })}
+          >
+            <Trash2 />
+            Delete lineup
+          </button>
+        </div>
+      </dialog>
+    </article>
+  );
+}
 
 export const LineupsListView: React.FC = () => {
   const {
     lineups,
+    songs,
     activeLineupId,
     setActiveLineupId,
     shouldOpenLineupBuilder,
     clearOpenLineupBuilder,
-    deleteLineup,
-    duplicateLineup,
-    cancelLineup,
-    publishLineup,
-    completeLineup,
-    currentUser
   } = useWorship();
-
   const [isBuilding, setIsBuilding] = useState(false);
+  const [filter, setFilter] = useState<Filter>('All');
+  const [printing, setPrinting] = useState<ServiceLineup | null>(null);
+  const [sharing, setSharing] = useState<ServiceLineup | null>(null);
   const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    if (isBuilding) return;
-    const refreshSchedule = () => setNow(new Date());
-    refreshSchedule();
-    const timer = window.setInterval(refreshSchedule, 30000);
-    window.addEventListener('focus', refreshSchedule);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refreshSchedule);
-    };
-  }, [isBuilding]);
-
+  const [shared, setShared] = useState(() => new URLSearchParams(location.search).get('lineup'));
   useEffect(() => {
     if (shouldOpenLineupBuilder) {
       setIsBuilding(true);
       clearOpenLineupBuilder();
     }
   }, [shouldOpenLineupBuilder, clearOpenLineupBuilder]);
-  const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'upcoming' | 'completed' | 'draft' | 'cancelled'>('ALL');
-  const [printingLineup, setPrintingLineup] = useState<ServiceLineup | null>(null);
-  const [sharingLineup, setSharingLineup] = useState<ServiceLineup | null>(null);
-
-  // If in builder mode, render LineupBuilderView (100% PRESERVED)
-  if (isBuilding) {
-    return (
-      <LineupBuilderView
-        lineupId={activeLineupId}
-        onBack={() => setIsBuilding(false)}
-      />
-    );
-  }
-
-  const schedule = getLineupSchedule(lineups, now);
-  const nextService = schedule.find(entry => entry.status === 'upcoming');
-  const filteredLineups = schedule.filter(({ status }) =>
-    selectedStatus === 'ALL' || selectedStatus === status ||
-    (selectedStatus === 'upcoming' && status === 'ongoing')
-  );
-
-  const handleCreateNew = () => {
-    setActiveLineupId(null);
-    setIsBuilding(true);
-  };
-
-  const handleEdit = (id: string) => {
+  useEffect(() => {
+    if (isBuilding) return;
+    const refresh = () => setNow(new Date());
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [isBuilding]);
+  if (isBuilding) return <LineupBuilderView lineupId={activeLineupId} onBack={() => setIsBuilding(false)} />;
+  const edit = (id: string | null) => {
     setActiveLineupId(id);
     setIsBuilding(true);
   };
-
-  const upcomingCount = schedule.filter(({ status }) => status === 'upcoming' || status === 'ongoing').length;
-  const completedCount = schedule.filter(entry => entry.status === 'completed').length;
-  const draftCount = schedule.filter(entry => entry.status === 'draft').length;
-  const cancelledCount = schedule.filter(entry => entry.status === 'cancelled').length;
-
+  const schedule = getLineupSchedule(lineups, now);
+  const next = schedule.find((e) => e.status === 'upcoming');
+  const groups = {
+    Upcoming: schedule.filter((e) => e.status === 'ongoing' || e.status === 'upcoming'),
+    Drafts: schedule.filter((e) => e.status === 'draft'),
+    Completed: schedule.filter((e) => e.status === 'completed'),
+    Cancelled: schedule.filter((e) => e.status === 'cancelled'),
+  };
+  const cards = (entries: Entry[]) => (
+    <div className="set-grid">
+      {entries.map((entry) => {
+        const l = entry.lineup;
+        return (
+          <LineupCard
+            key={l.id}
+            entry={entry}
+            next={entry === next}
+            onEdit={() => edit(l.id)}
+            onPrint={() => setPrinting(l)}
+            onShare={() =>
+              setSharing({
+                ...l,
+                songs: (l.songs || []).map((item) => {
+                  const original = songs.find((s) => s.id === item.song_id);
+                  return {
+                    ...item,
+                    artist: item.artist || original?.artist || '',
+                    youtube_url: item.youtube_url ?? original?.youtube_url,
+                  };
+                }),
+              })
+            }
+          />
+        );
+      })}
+    </div>
+  );
+  const visible = shared
+    ? schedule.filter((e) => e.lineup.id === shared)
+    : groups[filter === 'All' ? 'Upcoming' : filter];
   return (
-    <div className="space-y-5 pb-20 md:pb-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center shrink-0 shadow-soft">
-            <ListMusic className="w-6 h-6 stroke-[2]" />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-serif text-[#FFF5E6] leading-tight">
-              Service Lineups
-            </h1>
-            <p className="text-xs text-[#B8ADA0] mt-0.5 leading-relaxed">
-              Ongoing and upcoming services appear first, followed by drafts and history.
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={handleCreateNew}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all self-start sm:self-auto active:scale-95 cursor-pointer"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>New Service Lineup</span>
-        </button>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        <button
-          onClick={() => setSelectedStatus('ALL')}
-          className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-            selectedStatus === 'ALL'
-              ? 'bg-gradient-to-r from-[#E5AF45] to-[#D69F35] text-[#100E0B] font-black shadow-[0_2px_10px_rgba(229,175,69,0.25)]'
-              : 'bg-[#211C17] text-[#B8ADA0] hover:text-[#FFF5E6] border border-[#393027] hover:bg-[#29231C]'
-          }`}
-        >
-          All Lineups ({lineups.length})
-        </button>
-        <button
-          onClick={() => setSelectedStatus('upcoming')}
-          className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-            selectedStatus === 'upcoming'
-              ? 'bg-gradient-to-r from-[#E5AF45] to-[#D69F35] text-[#100E0B] font-black shadow-[0_2px_10px_rgba(229,175,69,0.25)]'
-              : 'bg-[#211C17] text-[#B8ADA0] hover:text-[#FFF5E6] border border-[#393027] hover:bg-[#29231C]'
-          }`}
-        >
-          Upcoming ({upcomingCount})
-        </button>
-        <button
-          onClick={() => setSelectedStatus('completed')}
-          className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-            selectedStatus === 'completed'
-              ? 'bg-gradient-to-r from-[#E5AF45] to-[#D69F35] text-[#100E0B] font-black shadow-[0_2px_10px_rgba(229,175,69,0.25)]'
-              : 'bg-[#211C17] text-[#B8ADA0] hover:text-[#FFF5E6] border border-[#393027] hover:bg-[#29231C]'
-          }`}
-        >
-          Completed History ({completedCount})
-        </button>
-        <button
-          onClick={() => setSelectedStatus('draft')}
-          className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-            selectedStatus === 'draft'
-              ? 'bg-gradient-to-r from-[#E5AF45] to-[#D69F35] text-[#100E0B] font-black shadow-[0_2px_10px_rgba(229,175,69,0.25)]'
-              : 'bg-[#211C17] text-[#B8ADA0] hover:text-[#FFF5E6] border border-[#393027] hover:bg-[#29231C]'
-          }`}
-        >
-          Drafts ({draftCount})
-        </button>
-        {cancelledCount > 0 && (
+    <div className="set-page">
+      <div className="set-top">
+        <h1>Service Lineups</h1>
+        {shared ? (
           <button
-            onClick={() => setSelectedStatus('cancelled')}
-            className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-              selectedStatus === 'cancelled'
-                ? 'bg-[#E57373] text-[#100E0B] shadow-soft'
-                : 'bg-[#29231C] text-[#E57373] hover:bg-[#E57373]/15 border border-[#393027]'
-            }`}
+            onClick={() => {
+              const url = new URL(location.href);
+              url.searchParams.delete('lineup');
+              history.replaceState(history.state, '', url);
+              setShared(null);
+            }}
           >
-            Cancelled ({cancelledCount})
+            All lineups
+          </button>
+        ) : (
+          <button onClick={() => edit(null)}>
+            <Plus />
+            New lineup
           </button>
         )}
       </div>
-
-      {/* Lineup Cards */}
-      {filteredLineups.length === 0 ? (
-        <div className="bg-[#211C17] rounded-3xl p-12 sm:p-16 text-center border border-[#393027] shadow-soft flex flex-col items-center justify-center">
-          <div className="w-16 h-16 rounded-3xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center mb-4 shadow-inner">
-            <ListMusic className="w-8 h-8 text-[#E5AF45]" />
-          </div>
-          <h3 className="text-base sm:text-lg font-serif font-bold text-[#FFF5E6]">No Service Lineups Found</h3>
-          <p className="text-xs text-[#B8ADA0] mt-1 max-w-md">
-            Create and organize worship sets with songs, assigned vocalists, song categories, custom vocal keys, and YouTube references.
-          </p>
-          <button
-            onClick={handleCreateNew}
-            className="mt-5 flex items-center gap-2 px-6 py-3 rounded-full bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold shadow-soft transition-all active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Create First Lineup</span>
-          </button>
+      {!shared && (
+        <div className="set-tabs" aria-label="Filter lineups">
+          {filters.map((tab) => (
+            <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>
+              {tab} <span>{tab === 'All' ? schedule.length : groups[tab].length}</span>
+            </button>
+          ))}
         </div>
+      )}
+      {visible.length ? (
+        cards(visible)
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredLineups.map(({ lineup, status: computedStatus, startDate }) => {
-
-            return (
-              <div
-                key={lineup.id}
-                className="bg-[#211C17] rounded-3xl p-5 sm:p-6 border border-[#393027] hover:border-[#E5AF45]/40 shadow-soft hover:shadow-card transition-all flex flex-col justify-between text-[#FFF5E6]"
-              >
-                <div>
-                  {/* Card Top: Status, Songs Count & Quick Icons */}
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      {computedStatus === 'ongoing' ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#E5AF45]/15 text-[#FFC85C] border border-[#E5AF45]/30 animate-pulse">
-                          <Radio className="w-3 h-3 text-[#E5AF45]" />
-                          <span>Ongoing</span>
-                        </span>
-                      ) : computedStatus === 'upcoming' ? (
-                        <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#79BB8B]/15 text-[#79BB8B] border border-[#79BB8B]/30">
-                          {nextService?.lineup.id === lineup.id ? 'Next up' : 'Upcoming'}
-                        </span>
-                      ) : computedStatus === 'completed' ? (
-                        <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#29231C] text-[#B8ADA0] border border-[#393027]">
-                          Completed
-                        </span>
-                      ) : computedStatus === 'cancelled' ? (
-                        <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#E57373]/15 text-[#E57373] border border-[#E57373]/30">
-                          Cancelled
-                        </span>
-                      ) : (
-                        <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#29231C] text-[#B8ADA0] border border-[#393027]">
-                          Draft
-                        </span>
-                      )}
-
-                      <span className="text-xs text-[#B8ADA0] font-semibold">
-                        {lineup.songs?.length || 0} Songs
-                      </span>
-                    </div>
-
-                    {/* Quick Action Icons */}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setSharingLineup(lineup)}
-                        className="p-1.5 rounded-lg text-[#B8ADA0] hover:text-[#E5AF45] hover:bg-[#29231C] transition-colors cursor-pointer"
-                        title="Share Lineup / Save as Photo"
-                      >
-                        <Share2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setPrintingLineup(lineup)}
-                        className="p-1.5 rounded-lg text-[#B8ADA0] hover:text-[#E5AF45] hover:bg-[#29231C] transition-colors cursor-pointer"
-                        title="Print Setlist"
-                      >
-                        <Printer className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          const dup = duplicateLineup(lineup.id);
-                          alert(`Lineup duplicated as "${dup.title}"`);
-                        }}
-                        className="p-1.5 rounded-lg text-[#B8ADA0] hover:text-[#E5AF45] hover:bg-[#29231C] transition-colors cursor-pointer"
-                        title="Duplicate Lineup"
-                      >
-                        <Copy className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (window.confirm(`Delete lineup "${lineup.title}"?`)) {
-                            deleteLineup(lineup.id);
-                          }
-                        }}
-                        className="p-1.5 rounded-lg text-[#B8ADA0] hover:text-[#E57373] hover:bg-[#29231C] transition-colors cursor-pointer"
-                        title="Delete Lineup"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Title in Serif Font */}
-                  <h3 className="text-xl sm:text-2xl font-serif text-[#FFF5E6] mt-2.5 leading-snug">
-                    {lineup.title}
-                  </h3>
-
-                  {/* Service Date & Time */}
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#B8ADA0] mt-1.5">
-                    <Calendar className="w-4 h-4 text-[#E5AF45]" />
-                    <span>
-                      {lineup.service_date ? startDate.toLocaleDateString('en-US', {
-                        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
-                      }) : 'Date pending'}
-                      {lineup.service_time && ` • ${formatDisplayTime(lineup.service_time)}`}
-                    </span>
-                  </div>
-
-                  {/* Worship Leader & Author Row */}
-                  <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-[#393027]">
-                    <div className="text-xs">
-                      <span className="text-[#B8ADA0] font-medium">{(lineup.worship_leaders && lineup.worship_leaders.length > 1) ? 'Worship Leaders:' : 'Worship Leader:'}</span>{' '}
-                      <strong className="text-[#FFF5E6] font-bold"><LeaderNames lineup={lineup} fallback="TBD" /></strong>
-                    </div>
-                    {lineup.created_by && (
-                      <span className="text-xs font-bold text-[#E5AF45] px-3 py-0.5 rounded-full bg-[#181510] border border-[#393027]">
-                        By {lineup.created_by.split(' ')[0]}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Songs Preview */}
-                  <div className="mt-3 space-y-1.5">
-                    {lineup.songs?.map((s, idx) => (
-                      <div
-                        key={s.id || idx}
-                        className="flex items-center justify-between text-xs py-2 px-3.5 rounded-full bg-[#181510] border border-[#393027]/70"
-                      >
-                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                          <span className="text-[#B8ADA0] font-medium text-xs w-3">{idx + 1}</span>
-                          <span className="font-bold text-[#FFF5E6] truncate">{s.title}</span>
-                          <span className="text-[10px] font-semibold text-[#E5AF45] bg-[#29231C] border border-[#393027] px-2 py-0.5 rounded-full shrink-0">
-                            Lead: <SongLead song={s} lineup={lineup} />
-                          </span>
-                        </div>
-                        <span className="font-bold text-[#E5AF45] shrink-0 text-xs">
-                          Key {s.selected_key || s.original_key || 'G'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Bottom Action Strip: Edit / Cancel / Re-publish */}
-                <div className="mt-5 pt-3 border-t border-[#393027] flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5">
-                    {lineup.status === 'cancelled' ? (
-                      <button
-                        onClick={() => publishLineup(lineup.id)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-[#79BB8B] bg-[#79BB8B]/15 hover:bg-[#79BB8B]/25 border border-[#79BB8B]/30 transition-colors cursor-pointer"
-                        title="Re-activate service lineup"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Re-publish</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          if (window.confirm(`Cancel service "${lineup.title}"? The next upcoming service will automatically become primary.`)) {
-                            cancelLineup(lineup.id);
-                          }
-                        }}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-[#B8ADA0] hover:text-[#E57373] bg-[#29231C] hover:bg-[#E57373]/15 border border-[#393027] hover:border-[#E57373]/30 transition-colors cursor-pointer"
-                        title="Cancel this service"
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                        <span>Cancel Service</span>
-                      </button>
-                    )}
-
-                    {computedStatus !== 'completed' && (
-                      <button
-                        onClick={() => {
-                          if (window.confirm(`Mark service "${lineup.title}" as completed? It will be archived in Service History.`)) {
-                            completeLineup(lineup.id);
-                          }
-                        }}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-[#B8ADA0] hover:text-[#79BB8B] bg-[#29231C] hover:bg-[#79BB8B]/15 border border-[#393027] transition-colors cursor-pointer"
-                        title="Mark as completed"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#79BB8B]" />
-                        <span>Complete</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    onClick={() => handleEdit(lineup.id)}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold shadow-soft transition-all active:scale-95 cursor-pointer"
-                  >
-                    <span>Edit & Organize Lineup</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <p className="set-none">
+          {shared
+            ? 'Shared lineup unavailable. Check your connection or open All lineups.'
+            : filter === 'All' || filter === 'Upcoming'
+              ? 'No upcoming services scheduled.'
+              : 'No ' + filter.toLowerCase() + ' lineups.'}
+        </p>
       )}
-
-      {/* Share / Save as Photo Modal */}
-      {sharingLineup && (
-        <LineupShareModal
-          lineup={sharingLineup}
-          onClose={() => setSharingLineup(null)}
-        />
-      )}
-
-      {/* Print Setlist Modal */}
-      {printingLineup && (
-        <LineupPrintModal
-          lineup={printingLineup}
-          onClose={() => setPrintingLineup(null)}
-        />
-      )}
+      {!shared &&
+        filter === 'All' &&
+        (['Drafts', 'Completed', 'Cancelled'] as const).map(
+          (group) =>
+            groups[group].length > 0 && (
+              <details className="set-fold" key={group}>
+                <summary>
+                  {group} <span>{groups[group].length}</span>
+                  <ChevronDown />
+                </summary>
+                {cards(groups[group])}
+              </details>
+            )
+        )}
+      {sharing && <LineupShareModal lineup={sharing} onClose={() => setSharing(null)} />}
+      {printing && <LineupPrintModal lineup={printing} onClose={() => setPrinting(null)} />}
     </div>
   );
 };

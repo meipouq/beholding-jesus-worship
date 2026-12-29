@@ -36,6 +36,7 @@ import { LineupPrintModal } from './LineupPrintModal';
 import { LineupShareModal } from './LineupShareModal';
 import { SongEditModal } from '../songs/SongEditModal';
 import { canSingInLineup } from '../../utils/teamRoles';
+import { youtubeVideoId } from '../../utils/lineupCard';
 import { cleanLineupNotes } from '../../utils/lineupPublishing';
 import { TimePicker } from '../common/TimePicker';
 import {
@@ -904,6 +905,8 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
           </div>
           {lineupSongs.map((item, index) => {
             const originalSong = songs.find((s) => s.id === item.song_id);
+            const videoLink = item.youtube_url ?? originalSong?.youtube_url ?? '';
+            const videoId = youtubeVideoId(videoLink);
             const expanded = expandedSongId === item.id;
             return (
               <div className="plan-song" key={item.id}>
@@ -1000,15 +1003,26 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                     <small>
                       {item.artist} · Original key {item.original_key}
                     </small>
-                    <label>
-                      Video link
-                      <input
-                        type="url"
-                        placeholder="YouTube link"
-                        value={item.youtube_url || ''}
-                        onChange={(e) => updateSongItem(item.id, { youtube_url: e.target.value })}
-                      />
-                    </label>
+                    <div>
+                      <label htmlFor={'video-' + item.id}>YouTube link</label>
+                      <div className="plan-tools mt-1">
+                        <input
+                          id={'video-' + item.id}
+                          className="flex-1 min-w-0"
+                          type="url"
+                          placeholder="Paste video link"
+                          value={videoLink}
+                          onChange={(e) => updateSongItem(item.id, { youtube_url: e.target.value })}
+                        />
+                        {videoId && (
+                          <button type="button" aria-label={'Play ' + item.title + ' on YouTube'}
+                            onClick={() => playVideo(item.title, 'https://www.youtube.com/watch?v=' + videoId)}>
+                            <Play /> Play
+                          </button>
+                        )}
+                      </div>
+                      {videoLink.trim() && !videoId && <small>Use a YouTube video link to enable Play.</small>}
+                    </div>
                     <label>
                       Transition notes
                       <input
@@ -1018,12 +1032,6 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                       />
                     </label>
                     <div className="plan-tools">
-                      {item.youtube_url && (
-                        <button type="button" onClick={() => playVideo(item.title, item.youtube_url!)}>
-                          <Play />
-                          Video
-                        </button>
-                      )}
                       {originalSong && (
                         <button type="button" onClick={() => openChords(originalSong)}>
                           <FileMusic />

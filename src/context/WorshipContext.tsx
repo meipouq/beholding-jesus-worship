@@ -148,7 +148,9 @@ interface WorshipContextType {
 const WorshipContext = createContext<WorshipContextType | undefined>(undefined);
 
 export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [activeModule, setActiveModule] = useState<AppModule>('dashboard');
+  const [activeModule, setActiveModule] = useState<AppModule>(() =>
+    new URLSearchParams(window.location.search).get('lineup') ? 'lineups' : 'dashboard'
+  );
   const [searchQuery, setSearchQuery] = useState('');
 
   // Authentication State
