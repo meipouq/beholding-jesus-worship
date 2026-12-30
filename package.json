@@ -10,6 +10,8 @@
     "test": "node --test tests/push_notifications.test.js"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
     "@supabase/supabase-js": "^2.118.0",
     "canvas-confetti": "^1.9.4",
     "html2canvas": "^1.4.1",

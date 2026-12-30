@@ -1,3 +1,4 @@
+import { notify } from '../common/ToastRegion';
 import React, { useState, useEffect, useRef } from 'react';
 import { Panel, TeamPicker } from './LineupSections';
 import {
@@ -381,11 +382,11 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
   const handleSave = async (newStatus: 'draft' | 'published') => {
     if (saving) return;
     if (!serviceDate) {
-      alert('Choose a service date first.');
+      notify('Choose a service date first.');
       return;
     }
     if (newStatus === 'published' && activeLeaderIds.length === 0) {
-      alert('Please select at least 1 Worship Leader before publishing.');
+      notify('Please select at least 1 Worship Leader before publishing.');
       return;
     }
     const savedLineup = getWorkingLineup(lineupSongs, { status: newStatus });
@@ -394,12 +395,12 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
       const ok = await saveLineup(savedLineup, newStatus === 'published');
       if (newStatus === 'draft' || ok) setStatus(newStatus);
       if (!ok)
-        alert(
+        notify(
           newStatus === 'draft'
             ? 'Saved on this device only. Cloud sync failed.'
             : 'Could not publish. Check your connection and try again.'
         );
-      else if (newStatus === 'draft') alert('Lineup draft saved.');
+      else if (newStatus === 'draft') notify('Lineup draft saved.', 'success');
     } finally {
       setSaving(false);
     }
@@ -551,7 +552,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                 type="button"
                 onClick={() => {
                   const dup = duplicateLineup(existingLineup.id);
-                  alert(`Lineup duplicated as "${dup.title}"`);
+                  notify(`Lineup duplicated as "${dup.title}"`, "success");
                 }}
                 className="p-2 rounded-full bg-[#211C17] hover:bg-[#29231C] text-[#B8ADA0] hover:text-[#FFF5E6] border border-[#393027] shadow-2xs active:scale-95 transition-all cursor-pointer"
                 title="Duplicate Lineup"

@@ -1,3 +1,4 @@
+import { notify } from '../common/ToastRegion';
 import React, { useState, useRef } from 'react';
 import {
   X,
@@ -218,7 +219,7 @@ export const LineupShareModal: React.FC<LineupShareModalProps> = ({ lineup, onCl
       }
     } catch (err) {
       console.error('Error generating photo:', err);
-      alert('Failed to generate image. Please try again.');
+      notify('Failed to generate image. Please try again.');
     } finally {
       setIsExporting(false);
     }

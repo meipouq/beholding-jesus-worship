@@ -1,3 +1,4 @@
+import { ToastRegion } from "./components/common/ToastRegion";
 import React from 'react';
 import { Stage } from './studio/Stage';
 import { Practice } from './studio/Practice';
@@ -48,7 +49,7 @@ const MainLayout: React.FC = () => {
   const isHome = activeModule === 'dashboard';
 
   return (
-    <div className="min-h-screen bg-[#100E0B] text-[#FFF5E6] flex flex-col md:flex-row antialiased selection:bg-[#E5AF45]/30 selection:text-[#FFF5E6]">
+    <div className="min-h-screen bg-theme-bg text-theme-ivory flex flex-col md:flex-row antialiased selection:bg-theme-gold/30 selection:text-theme-ivory">
       {/* Desktop Fixed Left Sidebar */}
       <div className="hidden md:block w-64 shrink-0">
         <Sidebar />
@@ -59,7 +60,7 @@ const MainLayout: React.FC = () => {
         {/* Fixed Header: only shown on Home screen to save vertical space on other features */}
         {isHome && <Header />}
 
-        <main className={`flex-1 px-3 sm:px-6 md:px-8 pb-24 md:pb-6 overflow-x-hidden ${
+        <main className={`flex-1 px-3 sm:px-6 md:px-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-6 overflow-x-hidden ${
           isHome ? 'pt-[68px] sm:pt-[74px] md:pt-[78px] py-4' : 'pt-3 sm:pt-4 md:pt-5'
         }`}>
           {!isOnline && (
@@ -67,7 +68,7 @@ const MainLayout: React.FC = () => {
               Offline · Showing saved data. Reconnect before making changes.
             </div>
           )}
-          {renderModuleView()}
+          {!stageVisible && <div key={activeModule} className="module-view">{renderModuleView()}</div>}
           <Stage key={currentUser.id} visible={stageVisible} />
         </main>
 
@@ -97,6 +98,7 @@ export const App: React.FC = () => {
   return (
     <WorshipProvider>
       <AppContent />
+      <ToastRegion />
     </WorshipProvider>
   );
 };

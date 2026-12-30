@@ -8,36 +8,36 @@ export default {
     extend: {
       colors: {
         theme: {
-          bg: '#100E0B',            // Main background (Warm Midnight)
-          'bg-secondary': '#181510',// Secondary background (Warm Charcoal)
-          card: '#211C17',          // Primary card background (Warm Brown Charcoal)
-          surface: '#29231C',       // Secondary card background / elevated surface
-          gold: '#E5AF45',          // Champagne gold
+          bg: '#100E0C',            // Main background (Warm Midnight)
+          'bg-secondary': '#171411',// Secondary background (Warm Charcoal)
+          card: '#1C1916',          // Primary card background (Warm Brown Charcoal)
+          surface: '#26211C',       // Secondary card background / elevated surface
+          gold: '#E9B949',          // Champagne gold
           'gold-light': '#FFC85C',  // Bright gold highlights
-          ivory: '#FFF5E6',         // Warm ivory text
-          muted: '#B8ADA0',         // Secondary text
-          border: '#393027',        // Borders and dividers
+          ivory: '#FAF7F2',         // Warm ivory text
+          muted: '#ADA59B',         // Secondary text
+          border: '#39332D',        // Borders and dividers
           success: '#79BB8B',       // Success green
           error: '#E57373',         // Error red
           blue: '#789BBE',          // Muted blue
           purple: '#A58BC4',        // Muted purple
         },
         worship: {
-          dark: '#100E0B',
-          sidebar: '#181510',
-          'sidebar-active': '#211C17',
-          'sidebar-hover': '#29231C',
-          card: '#211C17',
-          bg: '#100E0B',
-          'bg-muted': '#181510',
-          border: '#393027',
-          'border-light': '#393027',
-          accent: '#E5AF45',
-          'accent-light': '#29231C',
-          category: '#211C17',
-          'text-main': '#FFF5E6',
-          'text-muted': '#B8ADA0',
-          'text-light': '#B8ADA0',
+          dark: '#100E0C',
+          sidebar: '#171411',
+          'sidebar-active': '#1C1916',
+          'sidebar-hover': '#26211C',
+          card: '#1C1916',
+          bg: '#100E0C',
+          'bg-muted': '#171411',
+          border: '#39332D',
+          'border-light': '#39332D',
+          accent: '#E9B949',
+          'accent-light': '#26211C',
+          category: '#1C1916',
+          'text-main': '#FAF7F2',
+          'text-muted': '#ADA59B',
+          'text-light': '#ADA59B',
           blue: '#789BBE',
           purple: '#A58BC4',
         }
@@ -49,7 +49,7 @@ export default {
       },
       boxShadow: {
         'soft': '0 2px 10px rgba(0, 0, 0, 0.45)',
-        'card': '0 4px 20px rgba(0, 0, 0, 0.55)',
+        'card': '0 6px 18px rgba(0, 0, 0, 0.22)',
         'modal': '0 20px 50px rgba(0, 0, 0, 0.8)',
         'gold': '0 0 15px rgba(229, 175, 69, 0.22)',
         'gold-lg': '0 0 25px rgba(229, 175, 69, 0.35)',

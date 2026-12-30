@@ -1,3 +1,4 @@
+import { notify } from '../common/ToastRegion';
 import {AvailabilityFields} from '../common/Availability';
 import {availabilityDraft} from '../../utils/availability';
 import {profilePhoto} from '../../utils/profilePhoto';
@@ -27,7 +28,7 @@ export const VocalistModal: React.FC<VocalistModalProps> = ({ vocalist, onClose,
   const handleImageFileChange=async (e:React.ChangeEvent<HTMLInputElement>)=>{
     const file=e.target.files?.[0];e.target.value='';
     if(!file)return;
-    try{setAvatar(await profilePhoto(file))}catch(error){alert((error as Error).message)}
+    try{setAvatar(await profilePhoto(file))}catch(error){notify((error as Error).message)}
   };
 
   const handleSubmit = (e: React.FormEvent) => {

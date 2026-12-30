@@ -1,7 +1,9 @@
+import { notify } from '../common/ToastRegion';
 import { useRef, type ReactNode } from 'react';
 import {
   Plus,
   Radio,
+  Headphones,
   CalendarDays,
   Crown,
   Copy,
@@ -51,6 +53,7 @@ export function LineupCard({
     playVideo,
     setActiveModule,
     setActiveLineupId,
+    setPracticeSongId,
     openChords,
     duplicateLineup,
     deleteLineup,
@@ -60,6 +63,7 @@ export function LineupCard({
   } = useWorship();
   const menu = useRef<HTMLDialogElement>(null);
   const total = lineup.songs?.length || 0;
+  const playable = lineup.songs?.find((item) => songs.some((song) => song.id === item.song_id));
   const featured = next || status === 'ongoing';
   const share = () =>
     onShare({
@@ -189,10 +193,29 @@ export function LineupCard({
           <Music2 />
           {total} {total === 1 ? 'song' : 'songs'}
         </span>
-        {total>0 && (status==='ongoing'||status==='upcoming') && <button onClick={()=>{
-          setActiveLineupId(lineup.id);
-          setActiveModule('live');
-        }}><Radio/>Live</button>}
+        {playable && (
+          <button
+            title={'Practice ' + playable.title}
+            onClick={() => {
+              setPracticeSongId(playable.song_id);
+              setActiveModule('practice');
+            }}
+          >
+            <Headphones />
+            Practice
+          </button>
+        )}
+        {total > 0 && (status === 'ongoing' || status === 'upcoming') && (
+          <button
+            onClick={() => {
+              setActiveLineupId(lineup.id);
+              setActiveModule('live');
+            }}
+          >
+            <Radio />
+            Live<span className="sr-only"> Worship</span>
+          </button>
+        )}
         <button onClick={share}>
           <Share2 /> Share
         </button>
@@ -220,7 +243,7 @@ export function LineupCard({
             <button
               onClick={action(() => {
                 duplicateLineup(lineup.id);
-                window.alert('Copy saved in Drafts.');
+                notify('Copy saved in Drafts.', 'success');
               })}
             >
               <Copy />

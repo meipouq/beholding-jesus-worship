@@ -1,3 +1,4 @@
+import { notify as showNotice } from '../components/common/ToastRegion';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
@@ -635,7 +636,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const profile = sanitizeRecordForSupabase('team_members', member);
     const result = await AuthService.request('save', { target: member.id, profile });
     if (!result.success) {
-      window.alert(result.error || 'Unable to save this profile.');
+      showNotice(result.error || 'Unable to save this profile.');
       return false;
     }
     setMembers(StorageService.saveMember(member));
@@ -648,7 +649,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const member = members.find(m => m.id === id);
     const result = await AuthService.request('delete', { target: id });
     if (!result.success) {
-      window.alert(result.error || 'Unable to remove this member.');
+      showNotice(result.error || 'Unable to remove this member.');
       return;
     }
     setMembers(StorageService.deleteMember(id));
@@ -730,7 +731,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
             result.sentCount +
             ' device(s).' +
             (result.failedCount ? ' Failed for ' + result.failedCount + '.' : '');
-      alert('Published to ' + destination + '. ' + delivery);
+      showNotice('Published to ' + destination + '. ' + delivery, result.success && result.sentCount && !result.failedCount ? 'success' : 'warning');
     }
     return true;
   };
@@ -799,7 +800,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const target = currentList.find((l) => l.id === id);
     if (!target) return;
     void saveLineup({ ...target, status: 'published' }, true).then((success) => {
-      if (!success) alert('Could not publish. Check your connection and try again.');
+      if (!success) showNotice('Could not publish. Check your connection and try again.');
     });
   };
 

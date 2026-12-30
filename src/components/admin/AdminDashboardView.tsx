@@ -389,9 +389,9 @@ export const AdminDashboardView: React.FC = () => {
             <button onClick={fetchAccounts}>Try again</button>
           </div>
         ) : loading && !authAccounts.length ? (
-          <div className="team-empty" role="status">
-            <RefreshCw className="animate-spin" />
-            Loading accounts…
+          <div className="account-skeleton" role="status">
+            <span className="sr-only">Loading accounts…</span>
+            {[0,1,2].map(i => <div key={i} aria-hidden="true"><i/><span/></div>)}
           </div>
         ) : !filteredAccounts.length ? (
           <div className="team-empty" role="status">

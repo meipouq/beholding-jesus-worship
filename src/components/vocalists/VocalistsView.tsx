@@ -116,14 +116,14 @@ export const VocalistsView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-gradient-to-br from-[#29231C] to-[#181510] border border-[#E5AF45]/30 text-[#E5AF45] shadow-sm">
+          <div className="p-2.5 rounded-2xl bg-gradient-to-br from-theme-surface to-theme-bg-secondary border border-theme-gold/30 text-theme-gold shadow-sm">
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-theme-ivory leading-tight">
               Worship Team & Vocal Keys
             </h1>
-            <p className="text-xs text-[#B8ADA0] mt-0.5">
+            <p className="text-xs text-theme-muted mt-0.5">
               Organized directory of Worship Leaders, Vocalists, Band & Tech automatically synced from registration
             </p>
           </div>
@@ -132,7 +132,7 @@ export const VocalistsView: React.FC = () => {
         <button
           hidden={!isAdmin}
           onClick={() => setIsAdding(true)}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all shrink-0 self-start sm:self-auto active:scale-95 cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-theme-gold to-[#D69F35] hover:from-theme-gold-light hover:to-theme-gold text-theme-bg text-xs font-black shadow-[0_4px_16px_rgba(229,175,69,0.25)] hover:shadow-[0_6px_22px_rgba(229,175,69,0.38)] transition-all shrink-0 self-start sm:self-auto active:scale-95 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add Team Member</span>
@@ -165,21 +165,21 @@ export const VocalistsView: React.FC = () => {
               }}
               className={`p-3 sm:p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 sm:gap-3 ${
                 isActive
-                  ? 'bg-gradient-to-br from-[#29231C] to-[#1D1813] border-[#E5AF45]/70 shadow-[0_4px_18px_rgba(229,175,69,0.12)]'
-                  : 'bg-[#211C17] border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#26201A]'
+                  ? 'bg-gradient-to-br from-theme-surface to-[#1D1813] border-theme-gold/70 shadow-[0_4px_18px_rgba(229,175,69,0.12)]'
+                  : 'bg-theme-card border-theme-border hover:border-theme-gold/40 hover:bg-[#26201A]'
               }`}
             >
               <div className="min-w-0">
-                <p className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight ${isActive ? 'text-[#FFC85C]' : 'text-[#B8ADA0]'}`}>
+                <p className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight ${isActive ? 'text-theme-gold-light' : 'text-theme-muted'}`}>
                   {stat.label}
                 </p>
-                <p className="text-lg sm:text-xl font-black text-[#FFF5E6] mt-0.5 leading-none">{stat.count}</p>
+                <p className="text-lg sm:text-xl font-black text-theme-ivory mt-0.5 leading-none">{stat.count}</p>
               </div>
               <div
                 className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                   isActive
-                    ? 'bg-[#E5AF45] text-[#100E0B] border-[#FFC85C]'
-                    : 'bg-[#181510] text-[#E5AF45] border-[#393027]'
+                    ? 'bg-theme-gold text-theme-bg border-theme-gold-light'
+                    : 'bg-theme-bg-secondary text-theme-gold border-theme-border'
                 }`}
               >
                 {stat.icon}
@@ -190,16 +190,16 @@ export const VocalistsView: React.FC = () => {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-[#211C17] p-4 rounded-3xl border border-[#393027] shadow-sm space-y-3">
+      <div className="bg-theme-card p-4 rounded-3xl border border-theme-border shadow-sm space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-theme-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search team by name, role, instrument, or vocal range..."
-              className="w-full text-xs pl-10 pr-4 py-2.5 rounded-2xl border border-[#393027] bg-[#181510] text-[#FFF5E6] placeholder:text-[#B8ADA0]/60 focus:outline-none focus:border-[#E5AF45]"
+              className="w-full text-xs pl-10 pr-4 py-2.5 rounded-2xl border border-theme-border bg-theme-bg-secondary text-theme-ivory placeholder:text-theme-muted/60 focus:outline-none focus:border-theme-gold"
             />
           </div>
 
@@ -222,8 +222,8 @@ export const VocalistsView: React.FC = () => {
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer ${
                   selectedRoleGroup === tab.id
-                    ? 'bg-[#E5AF45] text-[#100E0B] shadow-sm'
-                    : 'bg-[#181510] text-[#B8ADA0] border border-[#393027] hover:bg-[#29231C] hover:text-[#FFF5E6]'
+                    ? 'bg-theme-gold text-theme-bg shadow-sm'
+                    : 'bg-theme-bg-secondary text-theme-muted border border-theme-border hover:bg-theme-surface hover:text-theme-ivory'
                 }`}
               >
                 {tab.label}
@@ -234,8 +234,8 @@ export const VocalistsView: React.FC = () => {
 
         {/* Vocal Range Sub-Filter Pills */}
         {showVocalRangeBar && (
-          <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-[#393027]/60">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#B8ADA0] shrink-0 mr-1">
+          <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-theme-border/60">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-theme-muted shrink-0 mr-1">
               Vocal Range:
             </span>
             {['ALL', ...VOCAL_RANGES].map((range) => (
@@ -245,8 +245,8 @@ export const VocalistsView: React.FC = () => {
                 onClick={() => setSelectedRange(range)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 transition-all cursor-pointer ${
                   selectedRange === range
-                    ? 'bg-[#29231C] text-[#FFC85C] border border-[#E5AF45]/60'
-                    : 'bg-[#181510]/80 text-[#B8ADA0] border border-[#393027] hover:text-[#FFF5E6]'
+                    ? 'bg-theme-surface text-theme-gold-light border border-theme-gold/60'
+                    : 'bg-theme-bg-secondary/80 text-theme-muted border border-theme-border hover:text-theme-ivory'
                 }`}
               >
                 {range === 'ALL' ? 'All Ranges' : range}
@@ -258,14 +258,14 @@ export const VocalistsView: React.FC = () => {
 
       {/* Organized Role Sections */}
       {groupedSections.length === 0 ? (
-        <div className="bg-[#211C17] rounded-3xl p-10 sm:p-14 text-center border border-[#393027] shadow-sm">
-          <div className="w-12 h-12 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center mx-auto mb-3">
-            <Users className="w-6 h-6 text-[#E5AF45]" />
+        <div className="bg-theme-card rounded-3xl p-10 sm:p-14 text-center border border-theme-border shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-theme-bg-secondary border border-theme-border text-theme-gold flex items-center justify-center mx-auto mb-3">
+            <Users className="w-6 h-6 text-theme-gold" />
           </div>
-          <h3 className="text-base font-bold text-[#FFF5E6]">
+          <h3 className="text-base font-bold text-theme-ivory">
             {members.length === 0 ? 'No Team Members in Directory Yet' : 'No Team Members Match Filter'}
           </h3>
-          <p className="text-xs text-[#B8ADA0] mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-theme-muted mt-1 max-w-sm mx-auto">
             {members.length === 0
               ? 'Registered worship leaders, vocalists, musicians, and tech members will appear here automatically.'
               : 'Try clearing your search query or choosing "All Roles" / "All Ranges".'}
@@ -281,7 +281,7 @@ export const VocalistsView: React.FC = () => {
                 setSelectedRange('ALL');
               }
             }}
-            className="mt-4 px-4 py-2.5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            className="mt-4 px-4 py-2.5 rounded-2xl bg-theme-gold hover:bg-theme-gold-light text-theme-bg text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
           >
             {members.length === 0 ? (
               <>
@@ -300,19 +300,19 @@ export const VocalistsView: React.FC = () => {
               {/* Section Banner */}
               <div className="flex items-center justify-between gap-3 px-1">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-[#211C17] border border-[#E5AF45]/40 text-[#E5AF45] flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-theme-card border border-theme-gold/40 text-theme-gold flex items-center justify-center shrink-0">
                     {getGroupIcon(group)}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-sm sm:text-base font-bold text-[#FFF5E6] truncate">
+                      <h2 className="text-sm sm:text-base font-bold text-theme-ivory truncate">
                         {meta.title}
                       </h2>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#E5AF45]/15 text-[#FFC85C] border border-[#E5AF45]/30">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-theme-gold/15 text-theme-gold-light border border-theme-gold/30">
                         {items.length}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#B8ADA0] truncate">{meta.subtitle}</p>
+                    <p className="text-[11px] text-theme-muted truncate">{meta.subtitle}</p>
                   </div>
                 </div>
               </div>
@@ -333,8 +333,8 @@ export const VocalistsView: React.FC = () => {
                       key={member.id}
                       className={`relative rounded-3xl p-5 border transition-all flex flex-col justify-between shadow-sm ${
                         isLeader
-                          ? 'bg-gradient-to-b from-[#251F19] to-[#1D1813] border-[#E5AF45]/35 hover:border-[#E5AF45]/65'
-                          : 'bg-[#211C17] border-[#393027] hover:border-[#E5AF45]/50'
+                          ? 'bg-gradient-to-b from-[#251F19] to-[#1D1813] border-theme-gold/35 hover:border-theme-gold/65'
+                          : 'bg-theme-card border-theme-border hover:border-theme-gold/50'
                       }`}
                     >
                       <div>
@@ -343,8 +343,8 @@ export const VocalistsView: React.FC = () => {
                           <div className="flex items-center gap-3 min-w-0">
                             <AvatarFrame id={member.id}>
                               <div
-                                className={`w-12 h-12 rounded-2xl bg-[#100E0B] text-[#E5AF45] border flex items-center justify-center font-bold text-sm shrink-0 shadow-sm overflow-hidden ${
-                                  isLeader ? 'border-[#E5AF45]/70 ring-2 ring-[#E5AF45]/15' : 'border-[#E5AF45]/40'
+                                className={`w-12 h-12 rounded-2xl bg-theme-bg text-theme-gold border flex items-center justify-center font-bold text-sm shrink-0 shadow-sm overflow-hidden ${
+                                  isLeader ? 'border-theme-gold/70 ring-2 ring-theme-gold/15' : 'border-theme-gold/40'
                                 }`}
                               >
                                 {member.avatar && member.avatar.includes('/') ? (
@@ -369,16 +369,16 @@ export const VocalistsView: React.FC = () => {
 
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <h3 className="text-sm font-bold text-[#FFF5E6] truncate">
+                                <h3 className="text-sm font-bold text-theme-ivory truncate">
                                   {member.name}<Verified id={member.id} />
                                 </h3>
                                 {isCurrentUser && (
-                                  <span className="px-1.5 py-0.5 rounded-md bg-[#E5AF45] text-[#100E0B] text-[9px] font-black uppercase tracking-wider shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded-md bg-theme-gold text-theme-bg text-[9px] font-black uppercase tracking-wider shrink-0">
                                     You
                                   </span>
                                 )}
                               </div>
-                              <p className="text-xs text-[#B8ADA0] font-medium truncate">
+                              <p className="text-xs text-theme-muted font-medium truncate">
                                 {member.role_title}
                               </p>
                             </div>
@@ -388,7 +388,7 @@ export const VocalistsView: React.FC = () => {
                             <button
                               hidden={!isAdmin && !isCurrentUser}
                               onClick={() => setEditingVocalist(member)}
-                              className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#FFF5E6] hover:bg-[#29231C] cursor-pointer"
+                              className="p-1.5 rounded-xl text-theme-muted hover:text-theme-ivory hover:bg-theme-surface cursor-pointer"
                               title="Edit Profile"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -400,7 +400,7 @@ export const VocalistsView: React.FC = () => {
                                   deleteMember(member.id);
                                 }
                               }}
-                              className="p-1.5 rounded-xl text-[#B8ADA0] hover:text-[#E57373] hover:bg-red-950/30 cursor-pointer"
+                              className="p-1.5 rounded-xl text-theme-muted hover:text-[#E57373] hover:bg-red-950/30 cursor-pointer"
                               title="Remove"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -410,7 +410,7 @@ export const VocalistsView: React.FC = () => {
 
                         {/* Role Classification & Availability Badges */}
                         <div className="flex items-center gap-2 mt-3.5 flex-wrap">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#29231C] text-[#E5AF45] border border-[#393027] text-[10px] font-bold uppercase tracking-wider">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-theme-surface text-theme-gold border border-theme-border text-[10px] font-bold uppercase tracking-wider">
                             {isVocalMember ? member.vocal_range : instrumentDisplay}
                           </span>
                           <AvailabilityBadge member={member}/>
@@ -418,26 +418,26 @@ export const VocalistsView: React.FC = () => {
 
                         {/* Notes */}
                         {member.notes && (
-                          <p className="text-[11px] text-[#B8ADA0] mt-2.5 bg-[#181510] p-2.5 rounded-xl border border-[#393027] leading-relaxed italic">
+                          <p className="text-[11px] text-theme-muted mt-2.5 bg-theme-bg-secondary p-2.5 rounded-xl border border-theme-border leading-relaxed italic">
                             "{member.notes}"
                           </p>
                         )}
                       </div>
 
                       {/* Bottom Actions */}
-                      <div className="pt-4 mt-4 border-t border-[#393027] flex items-center justify-between gap-2">
+                      <div className="pt-4 mt-4 border-t border-theme-border flex items-center justify-between gap-2">
                         {isVocalMember ? (
                           <>
-                            <div className="text-[11px] text-[#B8ADA0] font-medium flex items-center gap-1.5">
-                              <Music2 className="w-3.5 h-3.5 text-[#E5AF45]" />
+                            <div className="text-[11px] text-theme-muted font-medium flex items-center gap-1.5">
+                              <Music2 className="w-3.5 h-3.5 text-theme-gold" />
                               <span>
-                                <strong className="text-[#FFF5E6]">{mappedSongsCount}</strong> custom keys
+                                <strong className="text-theme-ivory">{mappedSongsCount}</strong> custom keys
                               </span>
                             </div>
 
                             <button
                               onClick={() => setKeyMatrixVocalist(member)}
-                              className="px-3.5 py-2 rounded-xl bg-[#29231C] hover:bg-[#E5AF45] text-[#FFF5E6] hover:text-[#100E0B] text-xs font-bold flex items-center gap-1.5 transition-all border border-[#393027] cursor-pointer"
+                              className="px-3.5 py-2 rounded-xl bg-theme-surface hover:bg-theme-gold text-theme-ivory hover:text-theme-bg text-xs font-bold flex items-center gap-1.5 transition-all border border-theme-border cursor-pointer"
                             >
                               <Key className="w-3.5 h-3.5" />
                               <span>Manage Keys</span>
@@ -445,15 +445,15 @@ export const VocalistsView: React.FC = () => {
                           </>
                         ) : (
                           <>
-                            <div className="text-[11px] text-[#B8ADA0] font-medium flex items-center gap-1.5 truncate">
-                              {getGroupIcon(group, 'w-3.5 h-3.5 text-[#E5AF45] shrink-0')}
+                            <div className="text-[11px] text-theme-muted font-medium flex items-center gap-1.5 truncate">
+                              {getGroupIcon(group, 'w-3.5 h-3.5 text-theme-gold shrink-0')}
                               <span className="truncate">{meta.badgeLabel}</span>
                             </div>
 
                             <button
                               hidden={!isAdmin && !isCurrentUser}
                               onClick={() => setEditingVocalist(member)}
-                              className="px-3.5 py-2 rounded-xl bg-[#29231C] hover:bg-[#E5AF45] text-[#FFF5E6] hover:text-[#100E0B] text-xs font-bold flex items-center gap-1.5 transition-all border border-[#393027] cursor-pointer"
+                              className="px-3.5 py-2 rounded-xl bg-theme-surface hover:bg-theme-gold text-theme-ivory hover:text-theme-bg text-xs font-bold flex items-center gap-1.5 transition-all border border-theme-border cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                               <span>Profile</span>
