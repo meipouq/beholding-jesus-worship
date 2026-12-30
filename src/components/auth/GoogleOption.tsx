@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import type { TeamMember } from '../../types';
 import './google.css';
 
@@ -84,6 +85,8 @@ export function GoogleOption(props: Props) {
     if (!target || !config || config.email || pending) return;
     let active = true;
     let working = false;
+    let observer: ResizeObserver | undefined;
+    let timer: number | undefined;
     loadGoogle()
       .then((api) => {
         if (!active) return;
@@ -112,29 +115,53 @@ export function GoogleOption(props: Props) {
             }
           },
         });
-        api.renderButton(target, {
-          type: 'standard',
-          size: 'large',
-          theme: 'outline',
-          shape: 'pill',
-          text: registering ? 'signup_with' : 'continue_with',
-          width: Math.min(400, target.clientWidth || 300),
-        });
+        // Google sizes its iframe at render time. Refit it after rotation or a panel resize.
+        let renderedWidth = 0;
+        const render = () => {
+          const width = Math.min(400, target.clientWidth || 300);
+          if (!active || width === renderedWidth) return;
+          renderedWidth = width;
+          target.replaceChildren();
+          api.renderButton(target, {
+            type: 'standard',
+            size: 'large',
+            theme: 'filled_black',
+            shape: 'pill',
+            logo_alignment: 'center',
+            text: registering ? 'signup_with' : 'continue_with',
+            width,
+          });
+        };
+        render();
+        if (typeof ResizeObserver !== 'undefined') {
+          observer = new ResizeObserver(() => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(render, 120);
+          });
+          observer.observe(target);
+        }
       })
       .catch(() => {
         if (active) setError('Google could not load. Check your connection or use your username.');
       });
     return () => {
       active = false;
+      observer?.disconnect();
+      window.clearTimeout(timer);
       target.replaceChildren();
     };
   }, [config, actor, registering, pending]);
   if (!config) return null;
   return (
     <div className="google-option">
-      {actor && <strong>{config.email ? 'Google connected' : 'Connect Google'}</strong>}
+      {actor && (
+        <strong className="google-heading">
+          {config.email && <CheckCircle2 size={17} aria-hidden="true" />}
+          {config.email ? 'Google connected' : 'Connect Google'}
+        </strong>
+      )}
       {config.email ? (
-        <span>{config.email}</span>
+        <span className="google-address">{config.email}</span>
       ) : pending ? (
         <form
           onSubmit={async (e) => {
@@ -186,7 +213,7 @@ export function GoogleOption(props: Props) {
         <div className="google-target" ref={button} inert={disabled} />
       )}
       {error && <span role="alert">{error}</span>}
-      {!actor && <span className="google-divider">or use a username</span>}
+      {!actor && <span className="google-divider">or {registering ? 'register' : 'sign in'} with a username</span>}
     </div>
   );
 }

@@ -7,25 +7,79 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+/* Keep the form aligned with Google's 400px maximum button width. */
+.entry-body:has(.google-option) > * {
+  max-width: 400px;
+  margin-inline: auto;
+}
+.entry-body .google-option {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-block: 20px 16px;
+}
 .google-target {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   max-width: 400px;
-  margin: auto;
+  min-height: 40px;
+  margin: 3px auto;
   min-width: 0;
+  border-radius: 999px;
+  background: #202124;
+  box-shadow: 0 0 0 1px #eac89266, 0 3px 10px #0002;
+  transition: box-shadow 160ms ease;
+}
+.google-target:empty {
+  background: transparent;
+  box-shadow: none;
+}
+.google-target:empty:has(+ [role='alert']) {
+  display: none;
+}
+.google-target:not(:empty):hover,
+.google-target:focus-within {
+  box-shadow: 0 0 0 2px #efbf71, 0 0 0 5px #efbf711a;
+}
+.google-target[inert] {
+  opacity: 0.6;
 }
 .google-divider {
   display: flex;
   align-items: center;
   gap: 12px;
   font-size: 12px;
-  color: #c5b8a6;
+  color: #cbbdad;
+  font-weight: 500;
+  line-height: 1.5;
 }
 .google-divider::before,
 .google-divider::after {
   content: '';
   height: 1px;
-  background: #ffffff24;
+  background: linear-gradient(to right, #ebc78912, #ebc78955);
   flex: 1;
+}
+.google-divider::after {
+  transform: scaleX(-1);
+}
+.google-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #f0cd8b;
+}
+.google-address {
+  font-size: 13px;
+  color: var(--muted);
+}
+.profile-dialog .google-option {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 0 10px;
+}
+.profile-dialog .google-option button {
+  justify-content: center;
 }
 .google-identity,
 .profile-dialog .google-option {
