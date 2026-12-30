@@ -1,28 +1,24 @@
-import {AvailabilityDialog} from '../common/Availability';
-import {availabilityInfo,scheduleLabel} from '../../utils/availability';
+import { AvailabilityDialog } from '../common/Availability';
+import { availabilityInfo, scheduleLabel, localDay } from '../../utils/availability';
 import { Verified } from '../common/RoleIdentity';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Music2,
   Users,
   Calendar,
-  Play,
   ArrowRight,
-  PlusCircle,
   ListMusic,
-  Clock,
-  Sparkles,
   ChevronRight,
-  Share2,
-  CheckCircle2,
   Plus,
-  CalendarPlus,
-  History,
-  AlertCircle,
   Eye,
   EyeOff,
   RefreshCw,
-  BookOpen
+  BookOpen,
+  Radio,
+  Headphones,
+  ChartColumn,
+  History,
+  Clock,
 } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
 import { ServiceLineup, TeamMember } from '../../types';
@@ -33,29 +29,17 @@ import { ServiceHistorySection } from './ServiceHistorySection';
 import {
   getSortedUpcomingLineups,
   getCompletedServiceHistory,
-  getLineupLifecycleStatus
+  parseServiceDateTime,
 } from '../../utils/serviceSchedule';
 import { formatDisplayTime } from '../../utils/timeFormat';
+import './dashboard.css';
 
-function formatServiceDate(dateStr?: string, timeStr?: string): string {
-  if (!dateStr) return '';
-  const displayTime = timeStr ? formatDisplayTime(timeStr) : null;
-  try {
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      const year = parseInt(parts[0], 10);
-      const monthIndex = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
-      const d = new Date(year, monthIndex, day);
-      const weekday = d.toLocaleDateString('en-US', { weekday: 'short' });
-      const month = d.toLocaleDateString('en-US', { month: 'short' });
-      return `${weekday}, ${month} ${day}, ${year}${displayTime ? ` • ${displayTime}` : ''}`;
-    }
-    return dateStr;
-  } catch {
-    return dateStr;
-  }
-}
+const shortcuts = [
+  ['songs', 'Songs', Music2],
+  ['lineups', 'Lineups', ListMusic],
+  ['practice', 'Practice Studio', Headphones],
+  ['live', 'Live Worship', Radio],
+] as const;
 
 const WORSHIP_VERSES = [
   { ref: 'John 4:24', text: 'Worship the Father in spirit and in truth.' },
@@ -84,7 +68,8 @@ function getAvailabilityPillStyle(status: TeamMember['availability']) {
         dot: 'bg-blue-400',
         badge: 'bg-blue-950/75 text-blue-300 border-blue-400/40 hover:border-blue-300',
       };
-    case 'Unavailable': return {dot:'bg-red-400',badge:'bg-red-950/75 text-red-300 border-red-400/40'};
+    case 'Unavailable':
+      return { dot: 'bg-red-400', badge: 'bg-red-950/75 text-red-300 border-red-400/40' };
     case 'Limited Availability':
     case 'Travel':
       return {
@@ -109,11 +94,13 @@ export const DashboardView: React.FC = () => {
     duplicateLineup,
     saveMember,
 
+    isAdmin,
+    setPracticeSongId,
     setIsAuthModalOpen,
     setActiveModule,
     setActiveLineupId,
     openCreateLineup,
-    currentUser
+    currentUser,
   } = useWorship();
 
   const [sharingLineup, setSharingLineup] = useState<ServiceLineup | null>(null);
@@ -129,18 +116,29 @@ export const DashboardView: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // 1. Automatic upcoming lineup detection: sorted chronologically (1st and 2nd positions)
-  const upcomingLineups = getSortedUpcomingLineups(lineups, currentTime);
-  const primaryLineup = upcomingLineups[0];
-  const secondaryLineup = upcomingLineups[1];
-  const remainingUpcomingLineups = upcomingLineups.slice(2);
-
-  // 2. Completed services history (reverse chronological)
-  const historyLineups = getCompletedServiceHistory(lineups);
-
-  // Next upcoming rehearsal / schedule
-  const nextRehearsal = rehearsals[0];
-  const vocalistsCount = members.filter(m => m.vocal_range !== 'Instrumentalist').length || members.length;
+  const today = localDay(currentTime);
+  const [primaryLineup, ...laterServices] = getSortedUpcomingLineups(lineups, currentTime);
+  const historyLineups = getCompletedServiceHistory(lineups, currentTime);
+  const recentSongs = useMemo(
+    () =>
+      songs
+        .filter((song) => Number.isFinite(Date.parse(song.created_at)))
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+        .slice(0, 3),
+    [songs],
+  );
+  const events = useMemo(
+    () =>
+      rehearsals
+        .filter((event) => event.date >= today)
+        .sort(
+          (a, b) =>
+            parseServiceDateTime(a.date, a.start_time).startDate.getTime() -
+            parseServiceDateTime(b.date, b.start_time).startDate.getTime(),
+        )
+        .slice(0, 3),
+    [rehearsals, today],
+  );
 
   const handleCreateLineup = () => {
     openCreateLineup();
@@ -162,23 +160,17 @@ export const DashboardView: React.FC = () => {
     rawRole && !['random', 'test', 'none', 'n/a', 'na', '-'].includes(rawRole.toLowerCase())
       ? rawRole
       : 'Worship Team';
-  const [editingAvailability,setEditingAvailability]=useState(false);
-  const {current:userAvailability,description}=availabilityInfo(liveMemberRecord);
+  const [editingAvailability, setEditingAvailability] = useState(false);
+  const { current: userAvailability, description } = availabilityInfo(liveMemberRecord);
   const availStyle = getAvailabilityPillStyle(userAvailability);
   const greetingLabel = getTimeGreeting(currentTime);
   const currentVerse = WORSHIP_VERSES[verseIdx % WORSHIP_VERSES.length];
 
-  const isUserAssignedNext = Boolean(
-    primaryLineup &&
-      (primaryLineup.worship_leader_id === liveMemberRecord?.id ||
-        primaryLineup.worship_leaders?.some((l) => l.id === liveMemberRecord?.id) ||
-        primaryLineup.assigned_vocalists?.some((v) => v.id === liveMemberRecord?.id))
-  );
-
   const nextShortLabel = primaryLineup
-    ? isUserAssignedNext
-      ? "You're On Deck"
-      : `${scheduleLabel(primaryLineup.service_date)} • ${primaryLineup.songs.length} Songs`
+    ? scheduleLabel(primaryLineup.service_date) +
+      ' · ' +
+      primaryLineup.songs.length +
+      (primaryLineup.songs.length === 1 ? ' song' : ' songs')
     : 'Plan Lineup';
 
   const handleCycleVerse = () => {
@@ -187,8 +179,7 @@ export const DashboardView: React.FC = () => {
 
   const handleOpenNextService = () => {
     if (primaryLineup) {
-      setActiveLineupId(primaryLineup.id);
-      setActiveModule('lineups');
+      document.getElementById('home-service')?.scrollIntoView({ block: 'start' });
     } else {
       handleCreateLineup();
     }
@@ -196,7 +187,13 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-20 md:pb-8 max-w-7xl mx-auto">
-      {editingAvailability && <AvailabilityDialog member={liveMemberRecord} save={saveMember} close={()=>setEditingAvailability(false)}/>}
+      {editingAvailability && (
+        <AvailabilityDialog
+          member={liveMemberRecord}
+          save={saveMember}
+          close={() => setEditingAvailability(false)}
+        />
+      )}
       {/* =========================================================================
           DESKTOP INTERACTIVE WELCOME HERO BANNER (Face-Safe Layout)
          ========================================================================= */}
@@ -219,7 +216,11 @@ export const DashboardView: React.FC = () => {
           className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-full bg-[#100E0B]/75 hover:bg-[#100E0B] backdrop-blur-md border border-[#E5AF45]/35 text-[11px] font-bold text-[#FFF5E6] hover:text-[#FFC85C] flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
           title={isPhotoPeek ? 'Show Welcome Controls' : 'View Full Team Photo'}
         >
-          {isPhotoPeek ? <EyeOff className="w-3.5 h-3.5 text-[#E5AF45]" /> : <Eye className="w-3.5 h-3.5 text-[#E5AF45]" />}
+          {isPhotoPeek ? (
+            <EyeOff className="w-3.5 h-3.5 text-[#E5AF45]" />
+          ) : (
+            <Eye className="w-3.5 h-3.5 text-[#E5AF45]" />
+          )}
           <span>{isPhotoPeek ? 'Show Controls' : 'View Photo'}</span>
         </button>
 
@@ -260,7 +261,8 @@ export const DashboardView: React.FC = () => {
             >
               <BookOpen className="w-3.5 h-3.5 text-[#E5AF45] shrink-0" />
               <span>
-                "{currentVerse.text}" — <strong className="not-italic text-[#E5AF45]">{currentVerse.ref}</strong>
+                "{currentVerse.text}" —{' '}
+                <strong className="not-italic text-[#E5AF45]">{currentVerse.ref}</strong>
               </span>
             </button>
           </div>
@@ -269,7 +271,9 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap pt-4">
             <button
               type="button"
-              onClick={()=>setEditingAvailability(true)} title={description} aria-haspopup="dialog"
+              onClick={() => setEditingAvailability(true)}
+              title={description}
+              aria-haspopup="dialog"
               className={`px-3 py-1.5 rounded-full text-[11px] font-bold border backdrop-blur-md flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${availStyle.badge}`}
             >
               <span className={`w-2 h-2 rounded-full ${availStyle.dot}`} />
@@ -300,7 +304,7 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {/* =========================================================================
-          MOBILE INTERACTIVE HERO & NEXT SERVICE CARDS (Faces Kept Clear Above)
+          MOBILE INTERACTIVE HERO (Faces Kept Clear Above)
          ========================================================================= */}
       <div className="block md:hidden space-y-4">
         {/* Mobile Hero Banner */}
@@ -333,7 +337,11 @@ export const DashboardView: React.FC = () => {
               onClick={() => setIsPhotoPeek((prev) => !prev)}
               className="px-2.5 py-1 rounded-full bg-[#100E0B]/70 backdrop-blur-md border border-[#E5AF45]/35 text-[10px] font-bold text-[#FFF5E6] flex items-center gap-1 cursor-pointer active:scale-95"
             >
-              {isPhotoPeek ? <EyeOff className="w-3 h-3 text-[#E5AF45]" /> : <Eye className="w-3 h-3 text-[#E5AF45]" />}
+              {isPhotoPeek ? (
+                <EyeOff className="w-3 h-3 text-[#E5AF45]" />
+              ) : (
+                <Eye className="w-3 h-3 text-[#E5AF45]" />
+              )}
               <span>{isPhotoPeek ? 'Show Info' : 'Photo'}</span>
             </button>
           </div>
@@ -358,7 +366,8 @@ export const DashboardView: React.FC = () => {
               >
                 <BookOpen className="w-3 h-3 text-[#E5AF45] shrink-0" />
                 <span className="truncate max-w-[305px]">
-                  "{currentVerse.text}" — <strong className="not-italic text-[#E5AF45]">{currentVerse.ref}</strong>
+                  "{currentVerse.text}" —{' '}
+                  <strong className="not-italic text-[#E5AF45]">{currentVerse.ref}</strong>
                 </span>
               </button>
             </div>
@@ -367,7 +376,9 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
               <button
                 type="button"
-                onClick={()=>setEditingAvailability(true)} title={description} aria-haspopup="dialog"
+                onClick={() => setEditingAvailability(true)}
+                title={description}
+                aria-haspopup="dialog"
                 className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border backdrop-blur-md flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${availStyle.badge}`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${availStyle.dot}`} />
@@ -395,360 +406,176 @@ export const DashboardView: React.FC = () => {
             </div>
           </div>
         </div>
-
-        {/* Mobile Next 2 Upcoming Service Cards */}
-        {primaryLineup ? (
-          <div className="space-y-4">
-            {/* Primary Upcoming / Ongoing Service (Card 1 with Countdown) */}
-            <FullLineupCard lineup={primaryLineup} now={currentTime} primary onShare={setSharingLineup} />
-
-            {/* Second Upcoming Service (Card 2 without duplicate countdown) */}
-            {secondaryLineup && (
-              <FullLineupCard lineup={secondaryLineup} now={currentTime} onShare={setSharingLineup} />
-            )}
-          </div>
-        ) : (
-          <div className="bg-[#211C17] rounded-3xl p-6 border border-[#393027] shadow-soft text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center mx-auto">
-              <Calendar className="w-6 h-6 text-[#E5AF45]" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-[#FFF5E6]">No Upcoming Service Lineup</h3>
-              <p className="text-xs text-[#B8ADA0] mt-0.5">
-                All published upcoming services will automatically appear here based on scheduled date and time.
-              </p>
-            </div>
-            <button
-              onClick={handleCreateLineup}
-              className="px-4 py-2.5 rounded-2xl bg-[#E5AF45] text-[#100E0B] hover:bg-[#FFC85C] text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
-            >
-              <Plus className="w-4 h-4 text-[#100E0B]" />
-              <span>Create Service Lineup</span>
-            </button>
-          </div>
-        )}
-
-        {/* Mobile Remaining Upcoming Services List (3rd service onwards) */}
-        {remainingUpcomingLineups.length > 0 && (
-          <UpcomingServicesList
-            lineups={remainingUpcomingLineups}
-            songs={songs}
-            onSelectLineup={(id) => {
-              setActiveLineupId(id);
-              setActiveModule('lineups');
-            }}
-            onCreateLineup={handleCreateLineup}
-          />
-        )}
-
-        {/* Mobile Service History Section */}
-        {historyLineups.length > 0 && (
-          <ServiceHistorySection
-            historyLineups={historyLineups}
-            songs={songs}
-            onDuplicateLineup={handleDuplicateLineup}
-            onShareLineup={(l) => setSharingLineup(l)}
-          />
-        )}
       </div>
 
-      {/* =========================================================================
-          STAT CARDS ROW (Desktop Only)
-         ========================================================================= */}
-      <div className="hidden md:grid md:grid-cols-3 gap-4">
-        {/* Stat 1: Total Songs */}
-        <div 
-          onClick={() => setActiveModule('songs')}
-          className="bg-[#211C17] p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#393027] shadow-soft hover:shadow-card hover:border-[#E5AF45]/40 transition-all cursor-pointer flex items-center gap-4"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center shrink-0 shadow-2xs">
-            <Music2 className="w-5 h-5 text-[#E5AF45]" />
-          </div>
-          <div>
-            <span className="text-[11px] font-medium text-[#B8ADA0] uppercase tracking-wider block">
-              Total Songs
-            </span>
-            <span className="text-2xl font-bold text-[#FFF5E6]">
-              {songs.length}
-            </span>
-          </div>
-        </div>
-
-        {/* Stat 2: Vocalists */}
-        <div 
-          onClick={() => setActiveModule('vocalists')}
-          className="bg-[#211C17] p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#393027] shadow-soft hover:shadow-card hover:border-[#E5AF45]/40 transition-all cursor-pointer flex items-center gap-4"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center shrink-0 shadow-2xs">
-            <Users className="w-5 h-5 text-[#E5AF45]" />
-          </div>
-          <div>
-            <span className="text-[11px] font-medium text-[#B8ADA0] uppercase tracking-wider block">
-              Vocalists
-            </span>
-            <span className="text-2xl font-bold text-[#FFF5E6]">
-              {vocalistsCount}
-            </span>
-          </div>
-        </div>
-
-        {/* Stat 3: Upcoming Rehearsal */}
-        <div 
-          onClick={() => setActiveModule('rehearsals')}
-          className="bg-[#211C17] p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-[#393027] shadow-soft hover:shadow-card hover:border-[#E5AF45]/40 transition-all cursor-pointer flex items-center gap-4"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center shrink-0 shadow-2xs">
-            <Calendar className="w-5 h-5 text-[#E5AF45]" />
-          </div>
-          <div>
-            <span className="text-[11px] font-medium text-[#B8ADA0] uppercase tracking-wider block">
-              Upcoming Rehearsal
-            </span>
-            <span className="text-base font-bold text-[#FFF5E6] leading-tight">
-              {nextRehearsal ? `${formatServiceDate(nextRehearsal.date).split(', ')[1]?.split(' • ')[0] || nextRehearsal.date}, ${formatDisplayTime(nextRehearsal.start_time) || nextRehearsal.start_time}` : 'None Scheduled'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          MOBILE QUICK ACCESS GRID
-         ========================================================================= */}
-      <div className="block md:hidden space-y-4">
-        <div>
-          <h3 className="text-xs font-bold text-[#B8ADA0] uppercase tracking-wider mb-2.5 px-1">
-            Quick Access
-          </h3>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              onClick={() => setActiveModule('songs')}
-              className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#211C17] hover:bg-[#29231C] border border-[#393027] hover:border-[#E5AF45]/40 shadow-soft transition-all active:scale-95 cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center transition-all mb-1.5 shadow-2xs">
-                <Music2 className="w-4.5 h-4.5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#FFF5E6]">Songs</span>
-            </button>
-
-            <button
-              onClick={() => setActiveModule('lineups')}
-              className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#211C17] hover:bg-[#29231C] border border-[#393027] hover:border-[#E5AF45]/40 shadow-soft transition-all active:scale-95 cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center transition-all mb-1.5 shadow-2xs">
-                <ListMusic className="w-4.5 h-4.5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#FFF5E6]">Lineups</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          TWO-COLUMN MAIN SECTION: Left (Lineup & History) + Right (Events & Activity)
-         ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-        {/* LEFT COLUMN: PRIMARY LINEUP, UPCOMING LIST & SERVICE HISTORY */}
-        <div className="space-y-6 lg:col-span-7">
-          {/* Primary & Secondary Lineup Cards (Desktop) */}
-          <div className="hidden md:block space-y-5">
+      <div className="home-layout">
+        <div className="home-column">
+          <section id="home-service" aria-label="Featured service" className="scroll-mt-24">
             {primaryLineup ? (
-              <>
-                {/* 1st Position: Primary Upcoming / Ongoing Service Card */}
-                <FullLineupCard lineup={primaryLineup} now={currentTime} primary onShare={setSharingLineup} />
-
-                {/* 2nd Position: Second-nearest Upcoming Service Card */}
-                {secondaryLineup && (
-                  <FullLineupCard lineup={secondaryLineup} now={currentTime} onShare={setSharingLineup} />
-                )}
-              </>
+              <FullLineupCard lineup={primaryLineup} now={currentTime} primary onShare={setSharingLineup} />
             ) : (
-              <div className="bg-[#211C17] rounded-3xl p-8 border border-[#393027] shadow-soft flex flex-col justify-center items-center text-center py-14">
-                <div className="w-14 h-14 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center mb-3 shadow-2xs">
-                  <Calendar className="w-7 h-7 text-[#E5AF45]" />
+              <div className="bg-[#211C17] rounded-3xl p-6 border border-[#393027] shadow-soft text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center mx-auto">
+                  <Calendar className="w-6 h-6 text-[#E5AF45]" />
                 </div>
-                <h3 className="text-base font-bold text-[#FFF5E6]">No Upcoming Service Lineup Scheduled</h3>
-                <p className="text-xs text-[#B8ADA0] mt-1 max-w-sm">
-                  Create and publish a worship service lineup. The system will automatically detect the nearest date and time, show its live countdown, and manage rotation.
-                </p>
+                <div>
+                  <h3 className="text-sm font-bold text-[#FFF5E6]">No Upcoming Service Lineup</h3>
+                  <p className="text-xs text-[#B8ADA0] mt-0.5">
+                    Your next published lineup will appear here.
+                  </p>
+                </div>
                 <button
                   onClick={handleCreateLineup}
-                  className="mt-5 py-3 px-5 rounded-2xl bg-[#E5AF45] hover:bg-[#FFC85C] text-[#100E0B] text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-2xl bg-[#E5AF45] text-[#100E0B] hover:bg-[#FFC85C] text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
                 >
-                  <PlusCircle className="w-4 h-4 text-[#100E0B]" />
+                  <Plus className="w-4 h-4 text-[#100E0B]" />
                   <span>Create Service Lineup</span>
                 </button>
               </div>
             )}
+          </section>
+
+          <div className="home-schedule space-y-4">
+            {laterServices.length > 0 && (
+              <UpcomingServicesList
+                lineups={laterServices}
+                now={currentTime}
+                onShare={setSharingLineup}
+                onCreateLineup={handleCreateLineup}
+              />
+            )}
+            <section className="home-panel">
+              <header>
+                <h2>Team schedule</h2>
+                <button onClick={() => setActiveModule('rehearsals')}>
+                  Calendar <ArrowRight />
+                </button>
+              </header>
+              {events.length === 0 && <p>No upcoming events.</p>}
+              {events.map((event) => (
+                <button className="home-row" key={event.id} onClick={() => setActiveModule('rehearsals')}>
+                  <time dateTime={event.date}>{scheduleLabel(event.date)}</time>
+                  <span>
+                    {event.title}
+                    <small>
+                      {[formatDisplayTime(event.start_time), event.venue].filter(Boolean).join(' · ')}
+                    </small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              ))}
+            </section>
+            {historyLineups.length > 0 && (
+              <details className="home-panel home-archive">
+                <summary>
+                  <History />
+                  Past services <span>{historyLineups.length}</span>
+                  <ChevronRight />
+                </summary>
+                <ServiceHistorySection
+                  historyLineups={historyLineups}
+                  songs={songs}
+                  onDuplicateLineup={handleDuplicateLineup}
+                  onShareLineup={setSharingLineup}
+                />
+              </details>
+            )}
           </div>
-
-          {/* Upcoming Services Section (3rd service onwards) */}
-          {remainingUpcomingLineups.length > 0 && (
-            <UpcomingServicesList
-              lineups={remainingUpcomingLineups}
-              songs={songs}
-              onSelectLineup={(id) => {
-                setActiveLineupId(id);
-                setActiveModule('lineups');
-              }}
-              onCreateLineup={handleCreateLineup}
-            />
-          )}
-
-          {/* Service History Section (Preserved Completed Lineups) */}
-          <ServiceHistorySection
-            historyLineups={historyLineups}
-            songs={songs}
-            onDuplicateLineup={handleDuplicateLineup}
-            onShareLineup={(l) => setSharingLineup(l)}
-          />
         </div>
-
-        {/* RIGHT COLUMN: UPCOMING EVENTS & RECENT ACTIVITY */}
-        <div className="col-span-1 lg:col-span-5 space-y-5 sm:space-y-6">
-          {/* Upcoming Events Card */}
-          <div className="bg-[#211C17] rounded-3xl p-5 border border-[#393027] shadow-soft">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[#393027]">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#E5AF45]" />
-                <h3 className="text-sm font-bold text-[#FFF5E6]">Upcoming Events</h3>
-              </div>
+        <div className="home-column">
+          <nav aria-label="Quick actions" className="home-actions">
+            {shortcuts.map(([module, label, Icon]) => (
               <button
-                onClick={() => setActiveModule('rehearsals')}
-                className="text-xs font-semibold text-[#B8ADA0] hover:text-[#FFF5E6] flex items-center gap-1 cursor-pointer transition-colors"
+                key={module}
+                onClick={() => {
+                  if (module === 'live') setActiveLineupId(primaryLineup?.id || '');
+                  setActiveModule(module);
+                }}
               >
-                <span>View All</span>
-                <ArrowRight className="w-3 h-3" />
+                <Icon aria-hidden="true" />
+                {label}
               </button>
-            </div>
+            ))}
+          </nav>
 
-            <div className="mt-3.5 space-y-3">
-              {rehearsals.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#B8ADA0]">
-                  No upcoming events scheduled.
-                </div>
-              ) : (
-                rehearsals.slice(0, 3).map((event) => {
-                  const parts = event.date.split('-');
-                  let monthStr = 'NOV';
-                  let dayNum = event.date;
-                  if (parts.length === 3) {
-                    const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-                    monthStr = d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-                    dayNum = parts[2];
-                  }
-
-                  return (
-                    <div
-                      key={event.id}
-                      onClick={() => setActiveModule('rehearsals')}
-                      className="flex items-center gap-3.5 p-2 rounded-2xl hover:bg-[#29231C] transition-colors cursor-pointer"
-                    >
-                      <div className="w-12 h-12 rounded-2xl bg-[#181510] border border-[#393027] flex flex-col items-center justify-center shrink-0">
-                        <span className="text-[9px] font-bold text-[#E5AF45] tracking-wider">
-                          {monthStr}
-                        </span>
-                        <span className="text-base font-extrabold text-[#FFF5E6] leading-none">
-                          {dayNum}
-                        </span>
+          <div className="home-library space-y-4">
+            {recentSongs.length > 0 && (
+              <section className="home-panel">
+                <header>
+                  <h2>Recently added songs</h2>
+                  <button onClick={() => setActiveModule('songs')}>
+                    Library <ArrowRight />
+                  </button>
+                </header>
+                {recentSongs.map((song) => (
+                  <button
+                    key={song.id}
+                    className="home-row"
+                    title="Open in Practice Studio"
+                    aria-label={'Practice ' + song.title + ' by ' + song.artist}
+                    onClick={() => {
+                      setPracticeSongId(song.id);
+                      setActiveModule('practice');
+                    }}
+                  >
+                    <span>
+                      {song.title}
+                      <small>{song.artist}</small>
+                    </span>
+                    {song.original_key && <b>{song.original_key}</b>}
+                    <Headphones />
+                  </button>
+                ))}
+              </section>
+            )}
+            {isAdmin && (
+              <button className="home-panel home-row" onClick={() => setActiveModule('admin')}>
+                <ChartColumn />
+                <span>
+                  Admin Center<small>Team access and ministry analytics</small>
+                </span>
+                <ChevronRight />
+              </button>
+            )}
+            {activities.length > 0 && (
+              <details className="home-panel">
+                <summary>
+                  <Clock />
+                  Recent activity
+                  <ChevronRight />
+                </summary>
+                <div className="space-y-3 pb-4">
+                  {activities.slice(0, 3).map((act) => (
+                    <div key={act.id} className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-full bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center text-xs font-bold shrink-0">
+                        {act.user_avatar && act.user_avatar.length <= 3
+                          ? act.user_avatar
+                          : act.user_name
+                              .split(' ')
+                              .map((n) => n[0])
+                              .join('')
+                              .slice(0, 2)
+                              .toUpperCase()}
                       </div>
-
                       <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-[#FFF5E6] truncate">
-                          {event.title}
-                        </h4>
-                        <p className="text-[11px] text-[#B8ADA0] mt-0.5 truncate">
-                          {formatDisplayTime(event.start_time) || event.start_time} – {event.venue}
+                        <p className="text-xs text-[#FFF5E6] leading-tight">
+                          <span className="font-semibold text-[#FFF5E6]">
+                            {act.action}
+                            <Verified id={act.user_id} />
+                          </span>
                         </p>
+                        <span className="text-[10px] text-[#B8ADA0] mt-0.5 block">{act.timestamp}</span>
                       </div>
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Recent Activity Card */}
-          <div className="bg-[#211C17] rounded-3xl p-5 border border-[#393027] shadow-soft">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[#393027]">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#E5AF45]" />
-                <h3 className="text-sm font-bold text-[#FFF5E6]">Recent Activity</h3>
-              </div>
-            </div>
-
-            <div className="mt-3.5 space-y-3">
-              {activities.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#B8ADA0]">
-                  No recent activities yet.
+                  ))}
                 </div>
-              ) : (
-                activities.slice(0, 3).map((act) => (
-                  <div key={act.id} className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-full bg-[#181510] border border-[#393027] text-[#E5AF45] flex items-center justify-center text-xs font-bold shrink-0">
-                      {act.user_avatar && act.user_avatar.length <= 3
-                        ? act.user_avatar
-                        : act.user_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-[#FFF5E6] leading-tight">
-                        <span className="font-semibold text-[#FFF5E6]">{act.action}<Verified id={act.user_id} /></span>
-                      </p>
-                      <span className="text-[10px] text-[#B8ADA0] mt-0.5 block">
-                        {act.timestamp}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+              </details>
+            )}
           </div>
         </div>
       </div>
-
-      {/* =========================================================================
-          DESKTOP BOTTOM QUICK ACCESS TOOLBAR
-         ========================================================================= */}
-      <div className="hidden md:grid grid-cols-4 gap-3.5 pt-2">
-        <button
-          onClick={() => setActiveModule('songs')}
-          className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
-        >
-          <Music2 className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Song Library</span>
-        </button>
-
-        <button
-          onClick={handleCreateLineup}
-          className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
-        >
-          <CalendarPlus className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Create Lineup</span>
-        </button>
-
-        <button
-          onClick={() => setActiveModule('rehearsals')}
-          className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
-        >
-          <Calendar className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Manage Rehearsal</span>
-        </button>
-
-        <button
-          onClick={() => setActiveModule('vocalists')}
-          className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#211C17] border border-[#393027] hover:border-[#E5AF45]/40 hover:bg-[#29231C] shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all text-[#FFF5E6] group cursor-pointer"
-        >
-          <Users className="w-5 h-5 mb-2 text-[#E5AF45] group-hover:scale-110 transition-transform" />
-          <span className="text-xs font-bold tracking-tight">Team Directory</span>
-        </button>
-      </div>
-
       {/* Share / Save as Photo Modal */}
-      {sharingLineup && (
-        <LineupShareModal
-          lineup={sharingLineup}
-          onClose={() => setSharingLineup(null)}
-        />
-      )}
+      {sharingLineup && <LineupShareModal lineup={sharingLineup} onClose={() => setSharingLineup(null)} />}
     </div>
   );
 };
