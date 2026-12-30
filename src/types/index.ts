@@ -11,7 +11,10 @@ export interface TeamMember {
   vocal_range: 'Soprano' | 'Mezzo-Soprano' | 'Alto' | 'Tenor' | 'Baritone' | 'Bass' | 'Instrumentalist';
   instrument?: string;
   notes?: string;
-  availability: 'Available' | 'Rehearsal Only' | 'Traveling' | 'On Break';
+  availability: 'Available' | 'Rehearsal Only' | 'Traveling' | 'Travel' | 'Limited Availability' | 'Unavailable' | 'On Break';
+  availability_start?: string | null;
+  availability_end?: string | null;
+  availability_note?: string | null;
   phone?: string;
   joined_at?: string;
 }

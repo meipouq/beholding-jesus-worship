@@ -17,7 +17,6 @@ import {
   EyeOff,
   CheckCircle2,
   AlertCircle,
-  UserPlus,
 } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
 import { AuthAccount, AuthService } from '../../services/auth';
@@ -80,7 +79,6 @@ export const AdminDashboardView: React.FC = () => {
     name: string;
     username: string;
     password: string;
-    createdNewAuth?: boolean;
   } | null>(null);
   const [copiedField, setCopiedField] = useState<'all' | 'password' | null>(null);
 
@@ -228,11 +226,10 @@ export const AdminDashboardView: React.FC = () => {
       name: resetTarget.name,
       username: finalUsername,
       password: tempPassword,
-      createdNewAuth: res.createdNewAuth,
     });
     setBanner({
       type: 'success',
-      message: `${res.createdNewAuth ? 'Login created' : 'Password reset'} for ${resetTarget.name} (@${finalUsername}).`,
+      message: `Password reset for ${resetTarget.name} (@${finalUsername}).`,
     });
     fetchAccounts();
   };
@@ -243,7 +240,7 @@ export const AdminDashboardView: React.FC = () => {
     const text =
       mode === 'password'
         ? completedReset.password
-        : `Hi ${completedReset.name}! Your Beholding Jesus Worship App login has been reset:\n• Username: @${completedReset.username}\n• Temporary Password: ${completedReset.password}\n\nOnce signed in, you can change it anytime under Account → Change Password.`;
+        : `Hi ${completedReset.name}! Your Beholding Jesus Worship App login has been reset:\n• Username: @${completedReset.username}\n• Temporary Password: ${completedReset.password}\n\nAfter signing in, verify your recovery email under My profile, then choose Change password.`;
 
     try {
       await navigator.clipboard.writeText(text);
@@ -426,7 +423,7 @@ export const AdminDashboardView: React.FC = () => {
                 const me =
                   item.id === currentUser.id ||
                   (item.username && item.username.toLowerCase() === currentUser.username?.toLowerCase());
-                const action = item.hasAuthAccount ? 'Reset password' : 'Create login';
+                const action = 'Reset password';
                 const roleAction = admin ? 'Remove admin' : 'Make admin';
                 return (
                   <li className="team-grid team-row" key={item.id}>
@@ -476,18 +473,18 @@ export const AdminDashboardView: React.FC = () => {
                       )}
                     </span>
                     <div className="team-actions">
-                      {!me && !owner && (isSuperAdmin || !admin) ? (
+                      {item.hasAuthAccount && !me && !owner && (isSuperAdmin || !admin) ? (
                         <button
                           aria-label={action + ' for ' + item.name}
                           disabled={busy || !isOnline}
                           onClick={() => openResetModal(item)}
                         >
-                          {item.hasAuthAccount ? <KeyRound /> : <UserPlus />}
+                          <KeyRound />
                           {action}
                         </button>
                       ) : (
                         <span>
-                          <Shield /> Protected
+                          <Shield /> {item.hasAuthAccount ? 'Protected' : 'No login'}
                         </span>
                       )}
                       {!owner && isSuperAdmin && item.hasAuthAccount && (
@@ -520,7 +517,7 @@ export const AdminDashboardView: React.FC = () => {
           </div>
           <p>
             {confirmRoleTarget.makeAdmin
-              ? 'This person can create logins and reset member passwords. Only the Super Admin can change admin roles.'
+              ? 'This person can reset member passwords. Only the Super Admin can change admin roles.'
               : 'This person will lose access to the admin panel. Their member login will stay active.'}
           </p>
           <footer>
@@ -541,7 +538,7 @@ export const AdminDashboardView: React.FC = () => {
           close={dismiss}
           busy={resetBusy}
           title={
-            completedReset ? 'Login ready' : resetTarget.hasAuthAccount ? 'Reset password' : 'Create login'
+            completedReset ? 'Login ready' : 'Reset password'
           }
         >
           <div className="team-target">
@@ -574,9 +571,7 @@ export const AdminDashboardView: React.FC = () => {
           ) : (
             <form onSubmit={handleConfirmResetPassword}>
               <p>
-                {resetTarget.hasAuthAccount
-                  ? 'The current password will stop working as soon as you confirm.'
-                  : 'A login will be created for this directory member.'}
+                The current password will stop working as soon as you confirm.
               </p>
               <div className="team-generate">
                 <label htmlFor="team-password">Temporary password</label>
@@ -616,7 +611,7 @@ export const AdminDashboardView: React.FC = () => {
                   className="primary"
                   disabled={resetBusy || !isOnline || tempPassword.trim().length < 6}
                 >
-                  {resetBusy ? 'Saving…' : resetTarget.hasAuthAccount ? 'Reset password' : 'Create login'}
+                  {resetBusy ? 'Saving…' : 'Reset password'}
                 </button>
               </footer>
             </form>

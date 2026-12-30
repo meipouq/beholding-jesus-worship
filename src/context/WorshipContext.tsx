@@ -12,7 +12,7 @@ import {
 } from '../types';
 import { StorageService } from '../services/storage';
 import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, sanitizeRecordForSupabase, getSupabase } from '../services/supabase';
-import { AuthService } from '../services/auth';
+import { AuthService, type CodeEntry, type AccountResult } from '../services/auth';
 import { isAdminUser, isSuperAdminUser } from '../utils/teamRoles';
 import { cleanLineupNotes, publicationNotice } from '../utils/lineupPublishing';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
@@ -51,7 +51,8 @@ interface WorshipContextType {
   setIsAuthModalOpen: (open: boolean) => void;
   isUserModalOpen: boolean; // Alias for backward compatibility
   setIsUserModalOpen: (open: boolean) => void;
-  loginUser: (username: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  loginUser: (username:string,password:string,entry?:CodeEntry)=>Promise<AccountResult>;
+  updatePhoto: (avatar:string)=>Promise<AccountResult>;
   registerUser: (data: {
     username: string;
     fullName: string;
@@ -79,7 +80,7 @@ interface WorshipContextType {
   }) => Promise<{ success: boolean; username?: string; error?: string }>;
   enrollment: { email: string; challengeToken?: string; error?: string } | null;
   clearEnrollment: () => void;
-  changeOwnPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  changeOwnPassword: (currentPassword:string,newPassword:string,entry?:CodeEntry)=>Promise<AccountResult>;
   adminResetMemberPassword: (params: {
     targetId?: string;
     targetUsername?: string;
@@ -87,7 +88,7 @@ interface WorshipContextType {
     targetName?: string;
     targetRoleTitle?: string;
     newPassword: string;
-  }) => Promise<{ success: boolean; username?: string; createdNewAuth?: boolean; error?: string }>;
+  }) => Promise<{ success: boolean; username?: string; error?: string }>;
   appointMemberAdmin: (accountId: string, accountName: string, makeAdmin: boolean) => Promise<{ success: boolean; error?: string }>;
   refreshAdminState: () => Promise<void>;
 
@@ -361,8 +362,18 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     AuthService.saveSession(member);
   };
 
-  const loginUser = async (username: string, password: string) => {
-    const res = await AuthService.loginUser(username, password);
+  const updatePhoto = async (avatar:string) => {
+    const result = await AuthService.request('photo', {avatar});
+    if(result.success){
+      const latest = StorageService.getMembers().find(m=>m.id===currentUser.id) || currentUser;
+      setMembers(StorageService.saveMember({...latest, avatar}));
+      handleSetCurrentUser({...currentUser,avatar});
+    }
+    return result;
+  };
+
+  const loginUser = async (username: string, password: string, entry?:CodeEntry) => {
+    const res = await AuthService.loginUser(username, password,entry);
     if (res.success && res.user) {
       const loggedUser = res.user;
       setCurrentUser(loggedUser);
@@ -500,9 +511,9 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return AuthService.verifyGmailResetCode(params);
   };
 
-  const changeOwnPassword = async (currentPassword: string, newPassword: string) => {
+  const changeOwnPassword = async (currentPassword: string, newPassword: string,entry?:CodeEntry) => {
     const uname = currentUser.username || (currentUser.email ? currentUser.email.split('@')[0] : '');
-    const res = await AuthService.changeOwnPassword(uname, currentPassword, newPassword);
+    const res = await AuthService.changeOwnPassword(uname, currentPassword, newPassword,entry);
     if (res.success) {
       logActivity('updated own account password');
     }
@@ -628,7 +639,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return false;
     }
     setMembers(StorageService.saveMember(member));
-    if (member.id === currentUser.id) handleSetCurrentUser({ ...currentUser, ...profile, role: currentUser.role });
+    if (member.id === currentUser.id) handleSetCurrentUser({ ...currentUser, ...profile, username:currentUser.username, role: currentUser.role });
     logActivity('updated team member profile', member.name);
     return true;
   };
@@ -932,6 +943,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isUserModalOpen: isAuthModalOpen,
         setIsUserModalOpen: setIsAuthModalOpen,
         loginUser,
+        updatePhoto,
         registerUser,
         logoutUser,
         requestGmailResetCode,

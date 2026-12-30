@@ -1,3 +1,4 @@
+import {AvailabilityBadge} from '../common/Availability';
 import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import React, { useState, useMemo } from 'react';
 import {
@@ -94,38 +95,6 @@ export const VocalistsView: React.FC = () => {
       items: map[group],
     })).filter((section) => section.items.length > 0);
   }, [filteredMembers]);
-
-  const getAvailabilityBadge = (status: TeamMember['availability']) => {
-    switch (status) {
-      case 'Available':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/40 text-[#79BB8B] border border-[#79BB8B]/30">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#79BB8B]" />
-            Available
-          </span>
-        );
-      case 'Rehearsal Only':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-950/40 text-blue-400 border border-blue-800/40">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
-            Rehearsal Only
-          </span>
-        );
-      case 'Traveling':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-950/40 text-[#FFC85C] border border-amber-800/40">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FFC85C]" />
-            Traveling
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#29231C] text-[#B8ADA0] border border-[#393027]">
-            {status}
-          </span>
-        );
-    }
-  };
 
   const getGroupIcon = (group: TeamRoleGroup, className = 'w-4 h-4') => {
     switch (group) {
@@ -444,7 +413,7 @@ export const VocalistsView: React.FC = () => {
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#29231C] text-[#E5AF45] border border-[#393027] text-[10px] font-bold uppercase tracking-wider">
                             {isVocalMember ? member.vocal_range : instrumentDisplay}
                           </span>
-                          {getAvailabilityBadge(member.availability)}
+                          <AvailabilityBadge member={member}/>
                         </div>
 
                         {/* Notes */}

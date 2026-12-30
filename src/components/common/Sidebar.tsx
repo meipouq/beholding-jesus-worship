@@ -45,13 +45,6 @@ export const Sidebar: React.FC = () => {
     <aside className="w-64 bg-[#181510] text-[#B8ADA0] flex flex-col justify-between h-screen fixed left-0 top-0 z-30 select-none border-r border-[#393027] no-print">
       {/* Top Header & Branding */}
       <div className="p-4 pb-2 overflow-y-auto">
-        {/* macOS Window Controls */}
-        <div className="flex items-center gap-2 mb-4 px-1 pt-0.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-[#EC6A5E] hover:opacity-80 transition-opacity cursor-pointer" />
-          <div className="w-2.5 h-2.5 rounded-full bg-[#F5BF4F] hover:opacity-80 transition-opacity cursor-pointer" />
-          <div className="w-2.5 h-2.5 rounded-full bg-[#61C554] hover:opacity-80 transition-opacity cursor-pointer" />
-        </div>
-
         <div className="flex flex-col items-center justify-center text-center pb-4">
           <Logo variant="dark" size="lg" showText={false} className="mb-2" />
           <h1 className="font-sans font-extrabold tracking-widest text-[#FFF5E6] text-[13.5px] uppercase leading-tight">

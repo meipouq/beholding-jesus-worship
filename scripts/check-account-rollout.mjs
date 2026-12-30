@@ -1,6 +1,5 @@
 // Vercel Ignored Build Step. Exit 0 keeps the current site, exit 1 builds.
-// The two RPCs are installed in one transaction. A reserved-name availability
-// check tests the production credentials without reading or changing a member.
+// Check for the version that enforces 90-second verification on both actions.
 export async function shouldBuild(env, request = fetch) {
   if (env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF !== 'main') return true;
   try {
@@ -16,9 +15,9 @@ export async function shouldBuild(env, request = fetch) {
         ...(key.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + key }),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ p: { op: 'available', username: 'quopiem' } }),
+      body: JSON.stringify({ p: { op: 'version' } }),
     });
-    return response.ok && (await response.json()).available === false;
+    return response.ok && (await response.json()).version === 2;
   } catch {
     return false;
   }

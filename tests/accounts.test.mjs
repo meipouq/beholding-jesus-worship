@@ -1,3 +1,4 @@
+import nodemailer from 'nodemailer';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,10 +34,10 @@ test('dedicated worship accounts, access control and revocation', async (t) => {
     await db.exec(read('supabase_recovery_email.sql'));
   };
   const check = async () => (await db.query(read('supabase_account_check.sql'))).rows[0];
-  assert.equal(Number((await check()).legacy_owner_to_review),1);
+  assert.equal(Number((await check()).legacy_owner_to_review), 1);
   await assert.rejects(run, /Review existing owner role/);
   await db.exec("rollback; update worship_team_auth set role='worship_super_admin' where id='1'");
-  assert.equal((await check()).super_admins,'@quopiem');
+  assert.equal((await check()).super_admins, '@quopiem');
   await run();
   await run();
   const row = async (sql) => (await db.query(sql)).rows[0];
@@ -102,6 +103,11 @@ test('dedicated worship accounts, access control and revocation', async (t) => {
     if (result.user) browser.actor = result.user.id;
     return result;
   }
+  const messages = [];
+  process.env.GMAIL_USER = 'test@example.org';
+  process.env.GMAIL_APP_PASSWORD = 'fake';
+  t.mock.method(nodemailer, 'createTransport', () => ({ sendMail: async (m) => messages.push(m) }));
+  const code = () => messages.at(-1).text.match(/\b\d{6}\b/)[0];
   const login = (browser, username, password = 'current', status = 200) =>
     call(browser, 'login', { username, password }, status);
   await call({}, 'list', { actor: '1' }, 401);
@@ -116,13 +122,66 @@ test('dedicated worship accounts, access control and revocation', async (t) => {
   await call(member, 'list', { actor: '1' }, 401);
   await call(member, 'role', { target: '2', promote: true }, 403);
   await call(member, 'delete', { target: '3' }, 403);
-  await call(member, 'save', { target: '1', profile: { name: 'Other' } }, 403);
+  await call(member, 'save', { target: '1', profile: { name: 'Other', availability: 'Available' } }, 403);
   await call(member, 'save', {
     target: '2',
-    profile: { name: 'Singer', role: 'super_admin', role_title: 'Ministry Head', email: 'new@example.org' },
+    profile: {
+      name: 'Singer',
+      availability: 'Travel',
+      availability_start: '2027-01-01',
+      availability_end: '2027-01-03',
+      availability_note: 'Away',
+      role: 'super_admin',
+      role_title: 'Ministry Head',
+      email: 'new@example.org',
+    },
   });
   assert.equal((await call(member, 'me')).role, 'ministry_member');
   assert.equal((await call(member, 'directory')).members.length, 3);
+  const saved = (await call(admin, 'directory')).members.find((m) => m.id === '2');
+  assert.equal(saved.availability_end, '2027-01-03');
+  assert.equal(saved.availability_note, 'Away');
+  await call(member, 'save', { target: '2', profile: { ...saved, availability_end: '2026-12-31' } }, 400);
+  await call(
+    member,
+    'register',
+    { username: 'blocked', actor: '', password: 'testing', profile: { name: 'Blocked' } },
+    403
+  );
+  await call(member, 'photo', { avatar: 'not-an-image' }, 400);
+  const avatar = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  await call(member, 'photo', { avatar });
+  const switching = { username: 'singer', password: 'current' };
+  await call(admin, 'login', switching, 403);
+  await db.exec("update worship_private.recovery set verified_at=now() where account_id='2'");
+  const otherDevice = {};
+  await login(otherDevice, 'leader');
+  const before = otherDevice.cookie;
+  const start = await call(otherDevice, 'login', switching, 202);
+  assert.equal(otherDevice.cookie, before);
+  assert.equal(messages.at(-1).to.address, 'two@example.org');
+  const challenge = { ...switching, challengeToken: start.challengeToken, otp: code() };
+  assert.equal(
+    (
+      await row(
+        'select extract(epoch from (expires-issued))::integer as seconds from worship_private.account_codes'
+      )
+    ).seconds,
+    90
+  );
+  await call(otherDevice, 'login', { ...challenge, otp: '000000' }, 400);
+  assert.equal((await call(otherDevice, 'me')).username, 'leader');
+  await call(otherDevice, 'login', switching, 429);
+  await db.exec("update worship_private.account_codes set expires=now(),issued=now()-interval '90 seconds'");
+  await call(otherDevice, 'login', challenge, 400);
+  const again = await call(otherDevice, 'login', switching, 202);
+  assert.notEqual(again.challengeToken, start.challengeToken);
+  await call(otherDevice, 'login', challenge, 400);
+  const correct = { ...switching, challengeToken: again.challengeToken, otp: code() };
+  const switched = await call(otherDevice, 'login', correct);
+  assert.equal(switched.user.username, 'singer');
+  assert.equal(switched.user.avatar, avatar);
+  await call(otherDevice, 'login', correct, 400);
   assert.equal((await call(admin, 'list')).accounts.length, 3);
   assert.equal(
     (
@@ -141,15 +200,26 @@ test('dedicated worship accounts, access control and revocation', async (t) => {
   await call(admin, 'reset_member', { target: '2', newPassword: 'different' }, 403);
   await call(owner, 'role', { target: '2', promote: false });
   const stale = { ...member };
-  await call(member, 'change', {
-    username: 'singer',
-    currentPassword: 'current',
-    newPassword: 'newpassword',
-  });
+  const change = { username: 'singer', currentPassword: 'current', newPassword: 'newpassword' };
+  const step = await call(member, 'change', change, 202);
+  const expired = { ...change, challengeToken: step.challengeToken, otp: code() };
+  await db.exec("update worship_private.account_codes set expires=now(),issued=now()-interval '90 seconds'");
+  await call(member, 'change', expired, 400);
+  const next = await call(member, 'change', change, 202);
+  assert.notEqual(next.challengeToken, step.challengeToken);
+  const answer = { ...change, challengeToken: next.challengeToken, otp: code() };
+  await call(otherDevice, 'change', answer, 400);
+  assert.equal(messages.at(-1).to.address, 'two@example.org');
+  await call(member, 'change', { ...answer, otp: '000000' }, 400);
+  await call(member, 'change', { ...answer, newPassword: 'different' }, 400);
+  assert.equal((await call(stale, 'me')).username, 'singer');
+  await call(member, 'change', answer);
+  await call(otherDevice, 'me', {}, 401);
   await call(stale, 'me', {}, 401);
   await call(member, 'me');
   await call(admin, 'reset_member', { target: '2', newPassword: 'different' });
   await call(member, 'me', {}, 401);
+  delete member.actor;
   await login(member, 'singer', 'different');
   await call(admin, 'delete', { target: '2' });
   await call(member, 'me', {}, 401);

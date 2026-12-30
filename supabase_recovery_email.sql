@@ -188,6 +188,57 @@ returns text language sql immutable set search_path='' as $$
     when value in ('worship_admin','admin') then 'admin' else 'ministry_member' end
 $$;
 
+-- A code is bound to the current session, requested action and target login.
+create table if not exists worship_private.account_codes (
+  session_digest text primary key references worship_private.sessions(digest) on delete cascade,
+  account_id text not null references public.worship_team_auth(id) on delete cascade,
+  destination text not null,
+  purpose text not null,
+  challenge text not null,
+  proof text not null,
+  issued timestamptz not null,
+  expires timestamptz not null,
+  attempts int not null default 0
+);
+revoke all on worship_private.account_codes from public,anon,authenticated;
+
+create or replace function worship_private.check_code(p jsonb, target_id text)
+returns jsonb language plpgsql set search_path='' as $$
+declare
+  sid text := p->>'session';
+  purpose_name text := p->>'op';
+  dest text;
+  c worship_private.account_codes%rowtype;
+  t timestamptz;
+  invalid jsonb := '{"error":"code"}';
+begin
+  perform 1 from worship_private.sessions where digest=sid and account_id=p->>'actor'
+    and expires_at>clock_timestamp() for update;
+  if not found then return '{"error":"session"}'; end if;
+  select email into dest from worship_private.recovery where account_id=target_id and verified_at is not null;
+  if dest is null then return '{"error":"unverified"}'; end if;
+  select * into c from worship_private.account_codes where session_digest=sid for update;
+  t:=clock_timestamp();
+  if p->>'issue'='true' then
+    if c.issued>t-interval '30 seconds' then return '{"error":"wait"}'; end if;
+    delete from worship_private.account_codes where session_digest=sid;
+    insert into worship_private.account_codes(session_digest,account_id,destination,purpose,challenge,proof,issued,expires)
+      values(sid,target_id,dest,purpose_name,p->>'challenge',p->>'proof',t,t+interval '90 seconds');
+    return jsonb_build_object('sendTo',dest,'expires',t+interval '90 seconds');
+  end if;
+  if c.challenge is null or c.challenge is distinct from p->>'challenge' or c.account_id<>target_id
+    or c.purpose<>purpose_name or c.destination<>dest or c.expires<=t or c.attempts>=5 then return invalid; end if;
+  if c.proof is distinct from p->>'proof' then
+    update worship_private.account_codes set attempts=attempts+1 where session_digest=sid;
+    return invalid;
+  end if;
+  delete from worship_private.account_codes where session_digest=sid;
+  return null;
+end $$;
+
+alter table public.team_members add column if not exists availability_start date,
+  add column if not exists availability_end date, add column if not exists availability_note text;
+
 create or replace function public.worship_accounts(p jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
@@ -202,9 +253,13 @@ declare
   level text;
   denied jsonb := '{"error":"forbidden"}';
   invalid jsonb := '{"error":"invalid"}';
-  created boolean := false;
+  challenge_result jsonb;
+  active_session boolean;
 begin
   if auth.role() is distinct from 'service_role' then raise exception 'server only'; end if;
+  if op='version' then return '{"version":2}'; end if;
+  select exists(select from worship_private.sessions where digest=sid and expires_at>now()) into active_session;
+  if op='register' and active_session then return '{"error":"signed_in"}'; end if;
   if op='available' then
     return jsonb_build_object('available',login_name<>'quopiem' and not exists(
       select from public.worship_team_auth where lower(username)=login_name));
@@ -232,6 +287,10 @@ begin
         where id=actor.id;
       return invalid;
     end if;
+    if active_session or coalesce(p->>'actor','')<>'' or p->>'issue'='false' then
+      challenge_result:=worship_private.check_code(p,actor.id);
+      if challenge_result is not null then return challenge_result; end if;
+    end if;
     update public.worship_team_auth set failed_attempts=0,lockout_until=null,
       password_hash=coalesce(p->>'hash',password_hash),salt=coalesce(p->>'salt',salt) where id=actor.id;
   else
@@ -244,6 +303,8 @@ begin
   if op in ('register','login','change') then
     if op='change' then
       if lower(actor.username) is distinct from login_name or actor.password_hash is distinct from p->>'expected' then return invalid; end if;
+      challenge_result:=worship_private.check_code(p,actor.id);
+      if challenge_result is not null then return challenge_result; end if;
       update public.worship_team_auth set password_hash=p->>'hash',salt=p->>'salt',updated_at=now(),
         failed_attempts=0,lockout_until=null where id=actor.id;
     end if;
@@ -263,6 +324,10 @@ begin
       then (to_jsonb(m)-'phone'-'notes')||'{"email":""}'::jsonb else to_jsonb(m) end order by m.created_at),'[]'::jsonb)
       from public.team_members m));
   end if;
+  if op='photo' then
+    update public.team_members set avatar=p->>'avatar' where id=actor.id;
+    return '{}'::jsonb;
+  end if;
   if level='ministry_member' and (op<>'save' or target is distinct from actor.id) then return denied; end if;
   if op='list' then
     return jsonb_build_object('accounts',(select jsonb_agg(jsonb_build_object(
@@ -275,12 +340,14 @@ begin
   if target<>actor.id and (worship_private.account_role(other.role)='super_admin' or
     (worship_private.account_role(other.role)='admin' and level<>'super_admin')) then return denied; end if;
   if op='save' then
-    insert into public.team_members(id,name,email,avatar,role_title,vocal_range,instrument,availability,notes,phone)
+    insert into public.team_members(id,name,email,avatar,role_title,vocal_range,instrument,availability,notes,phone,availability_start,availability_end,availability_note)
       values(target,profile->>'name',coalesce(profile->>'email',''),profile->>'avatar',profile->>'role_title',
-        profile->>'vocal_range',profile->>'instrument',profile->>'availability',profile->>'notes',profile->>'phone')
+        profile->>'vocal_range',profile->>'instrument',profile->>'availability',profile->>'notes',profile->>'phone',
+        (profile->>'availability_start')::date,(profile->>'availability_end')::date,profile->>'availability_note')
     on conflict(id) do update set name=excluded.name,email=excluded.email,avatar=excluded.avatar,
       role_title=excluded.role_title,vocal_range=excluded.vocal_range,instrument=excluded.instrument,
-      availability=excluded.availability,notes=excluded.notes,phone=excluded.phone;
+      availability=excluded.availability,availability_start=excluded.availability_start,
+      availability_end=excluded.availability_end,availability_note=excluded.availability_note,notes=excluded.notes,phone=excluded.phone;
     return '{}'::jsonb;
   end if;
   if target=actor.id then return denied; end if;
@@ -289,18 +356,10 @@ begin
       updated_at=now() where id=target;
     return '{}'::jsonb;
   elsif op='reset_member' then
-    if other.id is null then
-      select * into strict member from public.team_members where id=target for update;
-      if login_name='quopiem' or login_name !~ '^[a-z0-9_.]{3,25}$' then return invalid; end if;
-      insert into public.worship_team_auth(id,username,name,email,role,role_title,avatar,salt,password_hash)
-        values(target,login_name,member.name,login_name||'@beholdingjesus.org','worship_member',member.role_title,
-          member.avatar,p->>'salt',p->>'hash') returning * into other;
-      created:=true;
-    else
-      update public.worship_team_auth set password_hash=p->>'hash',salt=p->>'salt',failed_attempts=0,
-        lockout_until=null,updated_at=now() where id=target;
-    end if;
-    return jsonb_build_object('username',other.username,'createdNewAuth',created);
+    if other.id is null then return denied; end if;
+    update public.worship_team_auth set password_hash=p->>'hash',salt=p->>'salt',failed_attempts=0,
+      lockout_until=null,updated_at=now() where id=target;
+    return jsonb_build_object('username',other.username);
   elsif op='delete' then
     delete from public.worship_team_auth where id=target;
     delete from public.team_members where id=target;

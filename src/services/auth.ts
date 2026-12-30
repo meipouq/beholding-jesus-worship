@@ -21,7 +21,10 @@ export interface AuthAccount {
 const STORAGE_SESSION_KEY = 'bjc_worship_team_only_session_v3';
 const LEGACY_SESSION_KEY = 'bjc_worship_auth_session_v2';
 
-type AccountResult = {
+export type CodeEntry = { challengeToken: string; otp: string };
+export type AccountResult = {
+  challengeToken?: string;
+  remainingMs?: number;
   success: boolean;
   error?: string;
   status?: number;
@@ -33,7 +36,6 @@ type AccountResult = {
   username?: string;
   role?: AccountRole;
   badges?: Record<string, AccountRole>;
-  createdNewAuth?: boolean;
 };
 
 export class AuthService {
@@ -157,14 +159,19 @@ export class AuthService {
     return result;
   }
 
-  static async loginUser(username: string, password: string) {
-    const result = await this.request('login', { username, password });
+  static async loginUser(username: string, password: string, entry?: CodeEntry) {
+    const result = await this.request('login', { username, password, ...entry });
     if (result.success && result.user) this.saveSession(result.user);
     return result;
   }
 
-  static changeOwnPassword(username: string, currentPassword: string, newPassword: string) {
-    return this.request('change', { username, currentPassword, newPassword });
+  static changeOwnPassword(
+    username: string,
+    currentPassword: string,
+    newPassword: string,
+    entry?: CodeEntry
+  ) {
+    return this.request('change', { username, currentPassword, newPassword, ...entry });
   }
 
   static async listAuthAccounts() {

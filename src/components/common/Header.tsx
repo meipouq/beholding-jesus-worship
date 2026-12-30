@@ -22,6 +22,19 @@ export const Header: React.FC = () => {
   const [isNotifSettingsOpen, setIsNotifSettingsOpen] = useState(false);
   const [showSearchResults, setShowSearchResults] = useState(false);
 
+  const searchInput=React.useRef<HTMLInputElement>(null);
+  const shortcut=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K';
+  React.useEffect(()=>{
+    const focusSearch=(event:KeyboardEvent)=>{
+      if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='k'||event.altKey||event.shiftKey||
+        !searchInput.current?.offsetWidth||document.querySelector('dialog[open]'))return;
+      event.preventDefault();
+      searchInput.current.focus();
+      searchInput.current.select();
+    };
+    window.addEventListener('keydown',focusSearch);
+    return ()=>window.removeEventListener('keydown',focusSearch);
+  },[]);
   // Search filter
   const trimmedSearch = searchQuery.trim().toLowerCase();
   const matchedSongs = trimmedSearch
@@ -51,6 +64,9 @@ export const Header: React.FC = () => {
           <div className="w-full relative flex items-center group">
             <Search className="w-4 h-4 text-[#B8ADA0] group-focus-within:text-[#E5AF45] absolute left-3.5 pointer-events-none transition-colors" />
             <input
+              ref={searchInput}
+              aria-label="Search songs and members"
+              aria-keyshortcuts="Control+k Meta+k"
               type="text"
               value={searchQuery}
               onChange={(e) => {
@@ -58,7 +74,7 @@ export const Header: React.FC = () => {
                 setShowSearchResults(true);
               }}
               onFocus={() => setShowSearchResults(true)}
-              placeholder="Search songs, members, keys or features..."
+              placeholder="Search songs, artists or members…"
               className="w-full bg-[#181510] hover:bg-[#211C17] focus:bg-[#211C17] text-[#FFF5E6] text-[13.5px] font-medium pl-10 pr-14 py-2.5 rounded-2xl border border-[#393027] focus:border-[#E5AF45] focus:outline-none focus:ring-4 focus:ring-[#E5AF45]/15 shadow-2xs transition-all placeholder:text-[#B8ADA0]/60"
             />
             {searchQuery ? (
@@ -73,9 +89,9 @@ export const Header: React.FC = () => {
                 <X className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <span className="hidden lg:inline-flex items-center absolute right-3 text-[10px] font-extrabold text-[#B8ADA0] bg-[#29231C] px-1.5 py-0.5 rounded-md border border-[#393027] pointer-events-none">
-                ⌘K
-              </span>
+              <button type="button" title={'Focus search ('+shortcut+')'} aria-label="Focus search" onClick={()=>searchInput.current?.focus()} className="hidden lg:inline-flex items-center absolute right-3 text-[10px] font-extrabold text-[#B8ADA0] bg-[#29231C] px-1.5 py-0.5 rounded-md border border-[#393027] cursor-pointer hover:text-white">
+                {shortcut}
+              </button>
             )}
           </div>
 
@@ -205,7 +221,7 @@ export const Header: React.FC = () => {
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#79BB8B] shadow-[0_0_6px_rgba(120,184,135,0.7)] animate-pulse inline-block" />
                 <span className="text-[10px] text-[#E5AF45] font-bold truncate">
-                  {currentUser.username ? `@${currentUser.username}` : 'Worship Author'}
+                  {currentUser.username ? `@${currentUser.username}` : currentUser.role_title || 'Team member'}
                 </span>
               </div>
             </div>

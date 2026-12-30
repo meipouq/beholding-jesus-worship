@@ -1,3 +1,5 @@
+import {AvailabilityDialog} from '../common/Availability';
+import {availabilityInfo,scheduleLabel} from '../../utils/availability';
 import { Verified } from '../common/RoleIdentity';
 import React, { useState, useEffect } from 'react';
 import {
@@ -55,13 +57,6 @@ function formatServiceDate(dateStr?: string, timeStr?: string): string {
   }
 }
 
-const AVAILABILITY_ORDER: TeamMember['availability'][] = [
-  'Available',
-  'Rehearsal Only',
-  'Traveling',
-  'On Break'
-];
-
 const WORSHIP_VERSES = [
   { ref: 'John 4:24', text: 'Worship the Father in spirit and in truth.' },
   { ref: 'Psalm 95:1', text: 'Come, let us sing for joy to the Lord.' },
@@ -89,7 +84,9 @@ function getAvailabilityPillStyle(status: TeamMember['availability']) {
         dot: 'bg-blue-400',
         badge: 'bg-blue-950/75 text-blue-300 border-blue-400/40 hover:border-blue-300',
       };
-    case 'Traveling':
+    case 'Unavailable': return {dot:'bg-red-400',badge:'bg-red-950/75 text-red-300 border-red-400/40'};
+    case 'Limited Availability':
+    case 'Travel':
       return {
         dot: 'bg-[#FFC85C]',
         badge: 'bg-amber-950/75 text-[#FFC85C] border-[#FFC85C]/40 hover:border-[#FFC85C]',
@@ -165,7 +162,8 @@ export const DashboardView: React.FC = () => {
     rawRole && !['random', 'test', 'none', 'n/a', 'na', '-'].includes(rawRole.toLowerCase())
       ? rawRole
       : 'Worship Team';
-  const userAvailability: TeamMember['availability'] = liveMemberRecord?.availability || 'Available';
+  const [editingAvailability,setEditingAvailability]=useState(false);
+  const {current:userAvailability,description}=availabilityInfo(liveMemberRecord);
   const availStyle = getAvailabilityPillStyle(userAvailability);
   const greetingLabel = getTimeGreeting(currentTime);
   const currentVerse = WORSHIP_VERSES[verseIdx % WORSHIP_VERSES.length];
@@ -180,21 +178,8 @@ export const DashboardView: React.FC = () => {
   const nextShortLabel = primaryLineup
     ? isUserAssignedNext
       ? "You're On Deck"
-      : `${primaryLineup.service_date.slice(5)} • ${primaryLineup.songs.length} Songs`
+      : `${scheduleLabel(primaryLineup.service_date)} • ${primaryLineup.songs.length} Songs`
     : 'Plan Lineup';
-
-  const handleCycleAvailability = () => {
-    if (!liveMemberRecord) return;
-    const idx = AVAILABILITY_ORDER.indexOf(userAvailability);
-    const nextStatus = AVAILABILITY_ORDER[(idx + 1) % AVAILABILITY_ORDER.length];
-    const updatedMember: TeamMember = {
-      ...liveMemberRecord,
-      availability: nextStatus
-    };
-    if (members.some((m) => m.id === updatedMember.id)) {
-      saveMember(updatedMember);
-    }
-  };
 
   const handleCycleVerse = () => {
     setVerseIdx((prev) => (prev + 1) % WORSHIP_VERSES.length);
@@ -211,6 +196,7 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-20 md:pb-8 max-w-7xl mx-auto">
+      {editingAvailability && <AvailabilityDialog member={liveMemberRecord} save={saveMember} close={()=>setEditingAvailability(false)}/>}
       {/* =========================================================================
           DESKTOP INTERACTIVE WELCOME HERO BANNER (Face-Safe Layout)
          ========================================================================= */}
@@ -283,9 +269,8 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap pt-4">
             <button
               type="button"
-              onClick={handleCycleAvailability}
+              onClick={()=>setEditingAvailability(true)} title={description} aria-haspopup="dialog"
               className={`px-3 py-1.5 rounded-full text-[11px] font-bold border backdrop-blur-md flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${availStyle.badge}`}
-              title="Tap to update your availability status"
             >
               <span className={`w-2 h-2 rounded-full ${availStyle.dot}`} />
               <span>{userAvailability}</span>
@@ -382,7 +367,7 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
               <button
                 type="button"
-                onClick={handleCycleAvailability}
+                onClick={()=>setEditingAvailability(true)} title={description} aria-haspopup="dialog"
                 className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border backdrop-blur-md flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${availStyle.badge}`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${availStyle.dot}`} />

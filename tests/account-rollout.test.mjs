@@ -15,8 +15,8 @@ test('keep existing production until the dedicated account RPC is ready', async 
   assert.equal(await shouldBuild(env, async (url, options) => {
     assert.equal(url.href, 'https://test.supabase.co/rest/v1/rpc/worship_accounts');
     assert.equal(options.headers.apikey, env.SUPABASE_SERVICE_ROLE_KEY);
-    assert.equal(JSON.parse(options.body).p.op, 'available');
-    return Response.json({ available: false });
+    assert.equal(JSON.parse(options.body).p.op, 'version');
+    return Response.json({ version: 2 });
   }), true);
   assert.equal(await shouldBuild({ VERCEL_ENV: 'preview' }), true);
 });

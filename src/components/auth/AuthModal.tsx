@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   ArrowLeft,
   ArrowRight,
   ArrowRightLeft,
@@ -14,27 +15,18 @@ import {
   Mail,
   Music2,
   ShieldCheck,
-  User,
-  UserPlus,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import { useWorship } from '../../context/WorshipContext';
 import { AuthService } from '../../services/auth';
-import type { TeamMember } from '../../types';
-import {
-  MINISTRY_ROLE_OPTIONS,
-  VOCAL_RANGES,
-  deriveInstrumentForRole,
-  isVocalRoleTitle,
-} from '../../utils/teamRoles';
 import './profile.css';
+import { profilePhoto } from '../../utils/profilePhoto';
 
 const titles = {
   profile: 'My profile',
   login: 'Switch account',
-  register: 'Create account',
   change: 'Change password',
   recovery_email: 'Recovery email',
   reset: 'Reset password',
@@ -59,6 +51,7 @@ function ProfileDialog() {
     recoveryVerified,
     setIsAuthModalOpen,
     setActiveModule,
+    updatePhoto,
     logoutUser,
   } = useWorship();
   const [page, setPage] = useState<Page>(
@@ -67,6 +60,22 @@ function ProfileDialog() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [switchUsername, setSwitchUsername] = useState('');
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [photoError, setPhotoError] = useState('');
+  const upload = async (file: File) => {
+    setBusy(true);
+    setPhotoError('');
+    setNotice('');
+    try {
+      const result = await updatePhoto(await profilePhoto(file));
+      if (result.success) setNotice('Profile photo updated.');
+      else setPhotoError(result.error || 'Photo could not be saved.');
+    } catch (e) {
+      setPhotoError(e instanceof Error ? e.message : 'Could not upload photo.');
+    } finally {
+      setBusy(false);
+    }
+  };
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -158,6 +167,31 @@ function ProfileDialog() {
                 <small>{currentUser.role_title || 'Worship Team Member'}</small>
               </div>
             </section>
+            <input
+              ref={photoInput}
+              type="file"
+              hidden
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void upload(file);
+              }}
+            />
+            <button
+              type="button"
+              className="profile-link"
+              disabled={busy}
+              onClick={() => photoInput.current?.click()}
+            >
+              <Camera />
+              {busy
+                ? 'Saving…'
+                : currentUser.avatar?.includes('/')
+                  ? 'Change profile photo'
+                  : 'Upload profile photo'}
+            </button>
+            {photoError && <div role="alert">{photoError}</div>}
             <div className="profile-caption">Account</div>
             <div className="profile-actions">
               <Action
@@ -180,7 +214,6 @@ function ProfileDialog() {
                 disabled={busy}
                 onClick={() => go('login')}
               />
-              <Action icon={UserPlus} title="Create account" disabled={busy} onClick={() => go('register')} />
             </div>
             {isAdmin && (
               <>
@@ -283,7 +316,6 @@ function AccountForm({
     currentUser,
     isAuthenticated,
     loginUser,
-    registerUser,
     refreshAdminState,
     recoveryVerified,
     requestGmailResetCode,
@@ -293,8 +325,7 @@ function AccountForm({
     changeOwnPassword,
     setIsAuthModalOpen,
   } = useWorship();
-  const [username, setUsername] = useState(page === 'register' ? '' : switchUsername);
-  const [name, setName] = useState('');
+  const [username, setUsername] = useState(switchUsername);
   const [email, setEmail] = useState(page === 'recovery_email' ? enrollment?.email || '' : '');
   const [challengeToken, setChallengeToken] = useState(
     page === 'recovery_email' ? enrollment?.challengeToken || '' : ''
@@ -305,55 +336,47 @@ function AccountForm({
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [role, setRole] = useState('Worship Team Vocalist');
-  const [range, setRange] = useState<TeamMember['vocal_range']>('Alto');
   const [error, setError] = useState(page === 'recovery_email' ? enrollment?.error || '' : '');
-  const [availability, setAvailability] = useState<{ available: boolean; message: string }>();
-  const registering = page === 'register';
   const login = page === 'login';
   const recoveryOnly = page === 'recovery_email';
   const linkingCode = recoveryOnly && !!challengeToken;
   const gmailStep1 = page === 'reset' && !challengeToken && !resetToken;
   const gmailStep2 = page === 'reset' && !!challengeToken && !resetToken;
   const gmailStep3 = page === 'reset' && !!resetToken;
-  const needsNewPassword = page === 'change' || registering || gmailStep3;
+  const needsNewPassword = page === 'change' || gmailStep3;
   const mismatch = needsNewPassword && confirm.length > 0 && password !== confirm;
-  useEffect(() => {
-    if (!registering || username.length < 3) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const res = await AuthService.checkUsernameAvailable(username);
-        if (!cancelled)
-          setAvailability({
-            available: res.available,
-            message: res.available ? 'Username available' : res.error || 'Username unavailable',
-          });
-      } catch {
-        if (!cancelled)
-          setAvailability({ available: false, message: 'Could not check username. Please try again.' });
-      }
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [username, registering]);
 
+  const [step, setStep] = useState<{ token: string; until: number }>();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!step) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [step]);
+  const seconds = step ? Math.max(0, Math.ceil((step.until - now) / 1000)) : 0;
+  const submitAccount = async (resend: boolean) => {
+    const entry = step && !resend ? { challengeToken: step.token, otp } : undefined;
+    const result = login
+      ? await loginUser(username, password, entry)
+      : await changeOwnPassword(current, password, entry);
+    if (result.challengeToken) {
+      const time = Date.now();
+      setNow(time);
+      setOtp('');
+      setStep({ token: result.challengeToken, until: time + (result.remainingMs ?? 90000) });
+    } else if (!result.success) setError(result.error || 'Unable to complete the request.');
+    else if (login) setIsAuthModalOpen(false);
+    else go('profile', 'Your password has been updated.');
+  };
   const disabled =
     busy ||
+    (step && (otp.length !== 6 || !seconds)) ||
     (recoveryOnly &&
       (linkingCode ? otp.length !== 6 : !AuthService.isRealRecoveryEmail(email) || !current)) ||
     (gmailStep1 && !username.trim()) ||
     (gmailStep2 && otp.length !== 6) ||
     (gmailStep3 && (password.length < 6 || password !== confirm)) ||
     (login && (!username.trim() || !password.trim())) ||
-    (registering &&
-      (!username.trim() ||
-        !name.trim() ||
-        availability?.available === false ||
-        password.length < 6 ||
-        password !== confirm)) ||
     (page === 'change' && (!current || password.length < 6 || password !== confirm));
 
   const submit = async (e: React.FormEvent) => {
@@ -413,25 +436,8 @@ function AccountForm({
         } else {
           setError(res.error || 'Verification session expired. Please request a new code.');
         }
-      } else if (page === 'change') {
-        const res = await changeOwnPassword(current, password);
-        if (res.success) go('profile', 'Your password has been updated.');
-        else setError(res.error || 'Could not update your password.');
       } else {
-        const res = login
-          ? await loginUser(username, password)
-          : await registerUser({
-              username,
-              fullName: name,
-              email,
-              password,
-              roleTitle: role,
-              vocalRange: range,
-              instrument: deriveInstrumentForRole(role),
-            });
-        if (res.success) {
-          if (login || !email.trim()) setIsAuthModalOpen(false);
-        } else setError(res.error || (login ? 'Could not sign in.' : 'Could not create account.'));
+        await submitAccount(false);
       }
     } catch {
       setError('Could not complete this request. Please try again.');
@@ -440,6 +446,52 @@ function AccountForm({
     }
   };
 
+  if (step)
+    return (
+      <form onSubmit={submit}>
+        <p>
+          Check the verified email for{' '}
+          <strong>@{login ? username.replace(/^@/, '') : currentUser.username}</strong>.
+          {login
+            ? ' You’ll stay signed in to your current account until you verify.'
+            : ' Your password will change only after verification.'}
+        </p>
+        <fieldset disabled={busy}>
+          <div className="profile-otp">
+            <Field
+              label="6-digit email code"
+              icon={Mail}
+              value={otp}
+              autoComplete="one-time-code"
+              placeholder="000000"
+              onChange={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))}
+            />
+          </div>
+          <small>{seconds ? 'Code expires in ' + seconds + 's' : 'Code expired. Request a new one.'}</small>
+          {error && <div role="alert">{error}</div>}
+          <button type="submit" disabled={disabled}>
+            {busy ? 'Please wait…' : login ? 'Verify and switch' : 'Verify and change password'}
+            <ArrowRight />
+          </button>
+          <button
+            type="button"
+            className="profile-link"
+            disabled={seconds > 60}
+            onClick={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                await submitAccount(true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {seconds > 60 ? 'Resend in ' + (seconds - 60) + 's' : 'Send a new code'}
+          </button>
+        </fieldset>
+      </form>
+    );
   return (
     <form onSubmit={submit}>
       {page === 'reset' && (
@@ -480,7 +532,7 @@ function AccountForm({
             <>
               Signed in as{' '}
               <strong>{currentUser.username ? '@' + currentUser.username : currentUser.name}</strong>. Enter
-              the other account’s details below.
+              the other account’s details. We’ll send a 90-second code to its verified email.
             </>
           ) : (
             'Enter your worship team account details.'
@@ -515,16 +567,14 @@ function AccountForm({
             )}
             ! Now create your new password.
           </>
-        ) : registering ? (
-          'Create a worship team profile. You’ll switch to the new account when it’s ready.'
         ) : (
-          'Enter your current password, then choose a new one.'
+          'Enter your current and new passwords. We’ll send a 90-second code to your verified email.'
         )}
       </p>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || (page === 'change' && recoveryVerified === false)}>
         {recoveryOnly && !linkingCode && (
           <Field
-            label="Recovery email (Gmail, Yahoo, etc.)"
+            label="Personal email address"
             value={email}
             onChange={(v) => setEmail(v.trim())}
             icon={Mail}
@@ -532,17 +582,7 @@ function AccountForm({
             placeholder="name@gmail.com or name@yahoo.com"
           />
         )}
-        {registering && (
-          <Field
-            label="Full name"
-            value={name}
-            onChange={setName}
-            icon={User}
-            autoComplete="name"
-            placeholder="Registered full name"
-          />
-        )}
-        {(login || registering || gmailStep1) && (
+        {(login || gmailStep1) && (
           <div>
             <Field
               label={gmailStep1 ? 'Username or recovery email' : 'Username'}
@@ -551,32 +591,13 @@ function AccountForm({
               autoComplete="username"
               placeholder={gmailStep1 ? 'e.g. mikoworship or you@yahoo.com' : 'Enter username'}
               onChange={(value) => {
-                const next = gmailStep1
-                  ? value.trim()
-                  : value.toLowerCase().replace(registering ? /[^a-z0-9_.]/g : /\s+/g, '');
+                const next = gmailStep1 ? value.trim() : value.toLowerCase().replace(/\s+/g, '');
                 if (next !== username) {
-                  setAvailability(undefined);
                   setUsername(next);
                 }
               }}
             />
-            {registering && username.length >= 3 && (
-              <small aria-live="polite" className={availability?.available === false ? 'bad' : ''}>
-                {availability?.message || 'Checking username…'}
-              </small>
-            )}
           </div>
-        )}
-        {registering && (
-          <Field
-            label="Recovery email (optional, verify after signup)"
-            required={false}
-            value={email}
-            onChange={(v) => setEmail(v.trim())}
-            icon={Mail}
-            autoComplete="email"
-            placeholder="name@gmail.com or name@yahoo.com"
-          />
         )}
         {(gmailStep2 || linkingCode) && (
           <div className="profile-otp">
@@ -590,38 +611,6 @@ function AccountForm({
             />
           </div>
         )}
-        {registering && (
-          <div className="profile-selects">
-            <label>
-              Ministry role
-              <select
-                value={role}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setRole(next);
-                  if (!isVocalRoleTitle(next)) setRange('Instrumentalist');
-                  else if (range === 'Instrumentalist') setRange('Soprano');
-                }}
-              >
-                {MINISTRY_ROLE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {isVocalRoleTitle(role) && (
-              <label>
-                Vocal range
-                <select value={range} onChange={(e) => setRange(e.target.value as TeamMember['vocal_range'])}>
-                  {VOCAL_RANGES.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-        )}
         {(page === 'change' || (recoveryOnly && !linkingCode)) && (
           <Field
             label="Current password"
@@ -633,13 +622,13 @@ function AccountForm({
         )}
         {(login || needsNewPassword) && (
           <Field
-            label={login || registering ? 'Password' : 'New password'}
+            label={login ? 'Password' : 'New password'}
             value={password}
             onChange={setPassword}
             autoComplete={login ? 'current-password' : 'new-password'}
             placeholder={login ? 'Enter password' : 'At least 6 characters'}
             action={
-              login ? (
+              login && !isAuthenticated ? (
                 <button
                   type="button"
                   className="profile-link"
@@ -682,17 +671,12 @@ function AccountForm({
                   : gmailStep3
                     ? 'Save new password'
                     : page === 'change'
-                      ? 'Update password'
-                      : login && !isAuthenticated
-                        ? 'Sign in'
-                        : titles[page]}
+                      ? 'Send verification code'
+                      : login && isAuthenticated
+                        ? 'Send verification code'
+                        : 'Sign in'}
           <ArrowRight />
         </button>
-        {login && (
-          <button type="button" className="profile-link" onClick={() => go('register')}>
-            Create a new account
-          </button>
-        )}
       </fieldset>
     </form>
   );

@@ -13,7 +13,7 @@ let currentSupabaseKey = '';
 const TABLE_COLUMNS: Record<string, string[]> = {
   team_members: [
     'id', 'name', 'email', 'avatar', 'role_title', 'vocal_range',
-    'instrument', 'notes', 'availability', 'phone', 'created_at'
+    'instrument', 'notes', 'availability', 'availability_start', 'availability_end', 'availability_note', 'phone', 'created_at'
   ],
   songs: [
     'id', 'title', 'artist', 'composer', 'genre', 'category', 'original_key',

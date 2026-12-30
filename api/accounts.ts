@@ -1,10 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import nodemailer from 'nodemailer';
+import { createHmac, randomInt, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { matches, newCredentials } from '../server/passwords.mjs';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const cookie = '__Host-worship';
 const errors: Record<string, [number, string]> = {
+  signed_in: [403, 'Sign out before creating an account.'],
+  unverified: [
+    403,
+    'This account needs a verified recovery email. Sign in to it and open Profile → Recovery email.',
+  ],
+  wait: [429, 'Wait 30 seconds before requesting another code.'],
+  code: [400, 'Incorrect or expired code. After five attempts, request a new code.'],
   session: [401, 'Please sign in again.'],
   forbidden: [403, 'You do not have permission to make this change.'],
   invalid: [400, 'Check your username and password. After five failed attempts, wait 15 minutes.'],
@@ -48,6 +56,7 @@ export default async function handler(req: any, res: any) {
         'reset_member',
         'directory',
         'save',
+        'photo',
         'delete',
       ].includes(op)
     )
@@ -66,6 +75,15 @@ export default async function handler(req: any, res: any) {
         return fail(400, 'Use 3–25 letters, numbers, underscores or periods.');
       p.username = username;
     }
+    if (op === 'photo') {
+      if (
+        typeof body.avatar !== 'string' ||
+        body.avatar.length > 50000 ||
+        !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(body.avatar)
+      )
+        return fail(400, 'Choose a valid profile photo.');
+      p.avatar = body.avatar;
+    }
     if (registering || op === 'save') {
       const profile = body.profile;
       if (
@@ -75,6 +93,28 @@ export default async function handler(req: any, res: any) {
         JSON.stringify(profile).length > 100000
       )
         return fail(400, 'Check your name and profile size.');
+      if (op === 'save') {
+        const { availability_start: start, availability_end: end, availability_note: note } = profile;
+        const valid = (v: unknown) =>
+          typeof v === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+          Number.isFinite(Date.parse(v)) &&
+          new Date(v).toISOString().slice(0, 10) === v;
+        if (
+          ![
+            'Available',
+            'Rehearsal Only',
+            'Travel',
+            'Traveling',
+            'Limited Availability',
+            'On Break',
+            'Unavailable',
+          ].includes(profile.availability) ||
+          ((start != null || end != null) && (!valid(start) || !valid(end) || start > end)) ||
+          (note != null && (typeof note !== 'string' || note.length > 240))
+        )
+          return fail(400, 'Check your availability dates and notes.');
+      }
       p.profile = profile;
     }
     if (['role', 'save', 'delete', 'reset_member'].includes(op)) {
@@ -84,9 +124,12 @@ export default async function handler(req: any, res: any) {
         if (typeof body.promote !== 'boolean') return fail(400, 'Choose an access level.');
         p.promote = body.promote;
       }
-      if (op === 'reset_member') p.username = username || 'member_' + randomBytes(5).toString('hex');
     }
     if (registering) p.target = 'usr-' + randomUUID();
+    let code = '';
+    const mailUser = process.env.GMAIL_USER?.trim();
+    const mailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '');
+    const mailSecret = process.env.OTP_SECRET?.trim() || mailPass;
     if (login || changing) {
       const password = login ? body.password : body.currentPassword;
       if (!username || typeof password !== 'string' || !password) return fail(...errors.invalid);
@@ -98,6 +141,25 @@ export default async function handler(req: any, res: any) {
       }
       p.username = username;
       p.expected = record.hash;
+      if (changing || token || actor || body.challengeToken) {
+        const issue = body.challengeToken === undefined;
+        if (
+          !issue &&
+          (!/^[0-9a-f]{64}$/.test(body.challengeToken) ||
+            typeof body.otp !== 'string' ||
+            !/^\d{6}$/.test(body.otp))
+        )
+          return fail(...errors.code);
+        if (!mailSecret && (changing || actor || !issue)) return unavailable();
+        if (mailSecret) {
+          code = issue ? String(randomInt(100000, 1000000)) : body.otp;
+          p.issue = issue;
+          p.challenge = issue ? randomBytes(32).toString('hex') : body.challengeToken;
+          p.proof = createHmac('sha256', mailSecret)
+            .update(JSON.stringify([op, p.challenge, record.hash, changing ? body.newPassword : null, code]))
+            .digest('hex');
+        }
+      }
       if (login && !record.hash.startsWith('scrypt-v1:')) Object.assign(p, await newCredentials(password));
     }
     if (changing || registering || op === 'reset_member') {
@@ -109,6 +171,34 @@ export default async function handler(req: any, res: any) {
     if (next) p.next = digest(next);
     const result = await call(p);
     if (result.error) return fail(...(errors[result.error] || errors.invalid));
+    if (result.sendTo) {
+      if (!mailUser || !mailPass || !code || !p.issue || !p.challenge) return unavailable();
+      const mail = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: mailUser, pass: mailPass },
+        connectionTimeout: 8000,
+        socketTimeout: 12000,
+      });
+      const purpose = changing ? 'change your password' : 'switch to your account';
+      await mail.sendMail({
+        from: { name: 'Beholding Jesus Worship Team', address: mailUser },
+        to: { name: '', address: result.sendTo },
+        subject: 'Confirm your Worship Team request',
+        text:
+          'Your code to ' +
+          purpose +
+          ' is ' +
+          code +
+          '. It expires in 90 seconds. Never share it. If you did not request this, ignore this message.',
+      });
+      return res
+        .status(202)
+        .json({
+          success: false,
+          challengeToken: p.challenge,
+          remainingMs: Math.max(0, Date.parse(result.expires) - Date.now()),
+        });
+    }
     if (next || op === 'logout')
       res.setHeader(
         'Set-Cookie',
