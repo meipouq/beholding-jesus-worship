@@ -22,7 +22,7 @@ export function localDay(now = new Date()) {
 export function scheduleLabel(day: string) {
   const [, month, date] = day.split('-');
   const name = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[Number(month) - 1];
-  return name && date ? name + '-' + date : day;
+  return name && date ? name + ' ' + date.replace(/^0/, '') : day;
 }
 export function availabilityInfo(value?: Availability | null, today = localDay()) {
   const start = value?.availability_start;

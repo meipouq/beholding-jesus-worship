@@ -25,6 +25,6 @@ test('availability dates include both ends and return to Available after expiry'
   assert.equal(availabilityDraft({ availability: 'Traveling' }).availability, 'Travel');
 });
 test('shortcut dates use the scheduled day without timezone conversion', () => {
-  assert.equal(scheduleLabel('2026-12-29'), 'Dec-29');
-  assert.equal(scheduleLabel('2027-01-05'), 'Jan-05');
+  assert.equal(scheduleLabel('2026-12-29'), 'Dec 29');
+  assert.equal(scheduleLabel('2027-01-03'), 'Jan 3');
 });
