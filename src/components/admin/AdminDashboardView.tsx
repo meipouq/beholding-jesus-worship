@@ -476,7 +476,7 @@ export const AdminDashboardView: React.FC = () => {
                       )}
                     </span>
                     <div className="team-actions">
-                      {isSuperAdmin || !admin ? (
+                      {!me && !owner && (isSuperAdmin || !admin) ? (
                         <button
                           aria-label={action + ' for ' + item.name}
                           disabled={busy || !isOnline}

@@ -63,7 +63,6 @@ export const AuthGatewayView: React.FC = () => {
   const [gmailChallengeToken, setGmailChallengeToken] = useState<string | null>(null);
   const [gmailResetToken, setGmailResetToken] = useState<string | null>(null);
   const [gmailVerifiedUsername, setGmailVerifiedUsername] = useState<string | null>(null);
-  const [gmailMaskedHint, setGmailMaskedHint] = useState<string | null>(null);
   const [gmailOtpCode, setGmailOtpCode] = useState('');
   const [gmailNewPassword, setGmailNewPassword] = useState('');
   const [gmailConfirmPassword, setGmailConfirmPassword] = useState('');
@@ -174,7 +173,6 @@ export const AuthGatewayView: React.FC = () => {
         setGmailChallengeToken(res.challengeToken);
         setGmailResetToken(null);
         setGmailVerifiedUsername(res.username || null);
-        setGmailMaskedHint(res.maskedEmail || 'your email');
         setGmailOtpCode('');
         setGmailNewPassword('');
         setGmailConfirmPassword('');
@@ -640,7 +638,7 @@ export const AuthGatewayView: React.FC = () => {
                   {!gmailChallengeToken && !gmailResetToken && (
                     <form onSubmit={handleSendGmailCode} className="space-y-3.5">
                       <div className="p-3 rounded-2xl bg-[#211C17] border border-[#E5AF45]/25 text-[11px] text-[#B8ADA0] leading-relaxed">
-                        Enter your <strong className="text-[#FFF5E6]">@username</strong> or linked <strong className="text-[#FFF5E6]">email (Gmail, Yahoo, Outlook, etc.)</strong> and we'll send you a 6-digit recovery code.
+                        Enter your <strong className="text-[#FFF5E6]">@username</strong> or linked <strong className="text-[#FFF5E6]">email (optional)</strong> and we'll send you a 6-digit recovery code.
                       </div>
 
                       {gmailError && (
@@ -685,7 +683,7 @@ export const AuthGatewayView: React.FC = () => {
                         <div className="flex items-start gap-2">
                           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                           <span>
-                            Sent 6-digit code to <strong>{gmailMaskedHint}</strong>. Verify it first to unlock password reset.
+                            If your account has a recovery email, check it for a 6-digit code. It expires in 10 minutes.
                           </span>
                         </div>
                         <button
@@ -834,7 +832,7 @@ export const AuthGatewayView: React.FC = () => {
                     </form>
                   )}
                 <p className="text-[11px] text-[#B8ADA0] text-center mt-4">
-                  No email linked yet? Ask a Worship Team Admin to reset your password.
+                  No verified email? If you can sign in, go to Profile → Recovery email. Otherwise, contact a Worship Team Admin.
                 </p>
               </div>
 
@@ -965,6 +963,7 @@ export const AuthGatewayView: React.FC = () => {
                       className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
                     />
                   </div>
+                  <p className="text-[11px] text-[#B8ADA0]">We’ll send a code after signup to verify this address.</p>
                 </div>
 
                 {/* Ministry Role & Conditional Vocal Range */}

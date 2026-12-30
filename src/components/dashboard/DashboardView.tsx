@@ -111,7 +111,7 @@ export const DashboardView: React.FC = () => {
     activities,
     duplicateLineup,
     saveMember,
-    setCurrentUser,
+
     setIsAuthModalOpen,
     setActiveModule,
     setActiveLineupId,
@@ -191,7 +191,6 @@ export const DashboardView: React.FC = () => {
       ...liveMemberRecord,
       availability: nextStatus
     };
-    setCurrentUser(updatedMember);
     if (members.some((m) => m.id === updatedMember.id)) {
       saveMember(updatedMember);
     }

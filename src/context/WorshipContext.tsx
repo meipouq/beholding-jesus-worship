@@ -11,7 +11,7 @@ import {
   TeamActivity,
 } from '../types';
 import { StorageService } from '../services/storage';
-import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, deleteTeamMemberPermanently, getSupabase } from '../services/supabase';
+import { pullAllFromSupabase, syncRecordToSupabase, deleteRecordFromSupabase, sanitizeRecordForSupabase, getSupabase } from '../services/supabase';
 import { AuthService } from '../services/auth';
 import { isAdminUser, isSuperAdminUser } from '../utils/teamRoles';
 import { cleanLineupNotes, publicationNotice } from '../utils/lineupPublishing';
@@ -45,8 +45,8 @@ interface WorshipContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  recoveryVerified?: boolean;
   badgeRoles: ReadonlyMap<string, AccountRole>;
-  hasAnyAdmin: boolean;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   isUserModalOpen: boolean; // Alias for backward compatibility
@@ -74,12 +74,11 @@ interface WorshipContextType {
     otp: string;
   }) => Promise<{ success: boolean; resetToken?: string; username?: string; error?: string }>;
   verifyGmailResetCode: (params: {
-    resetToken?: string;
-    challengeToken?: string;
-    otp?: string;
+    resetToken: string;
     newPassword: string;
   }) => Promise<{ success: boolean; username?: string; error?: string }>;
-  updateRecoveryEmail: (newEmail: string) => Promise<{ success: boolean; email?: string; error?: string }>;
+  enrollment: { email: string; challengeToken?: string; error?: string } | null;
+  clearEnrollment: () => void;
   changeOwnPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   adminResetMemberPassword: (params: {
     targetId?: string;
@@ -90,7 +89,6 @@ interface WorshipContextType {
     newPassword: string;
   }) => Promise<{ success: boolean; username?: string; createdNewAuth?: boolean; error?: string }>;
   appointMemberAdmin: (accountId: string, accountName: string, makeAdmin: boolean) => Promise<{ success: boolean; error?: string }>;
-  claimInitialAdmin: () => Promise<{ success: boolean; error?: string }>;
   refreshAdminState: () => Promise<void>;
 
   // Modals & Players
@@ -112,7 +110,7 @@ interface WorshipContextType {
 
   // Vocalists & Vocal Keys
   members: TeamMember[];
-  saveMember: (member: TeamMember) => void;
+  saveMember: (member: TeamMember) => Promise<boolean>;
   deleteMember: (id: string) => void;
   updateVocalKey: (songId: string, vocalistId: string, key: string) => void;
 
@@ -162,11 +160,13 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return !!AuthService.getSession();
   });
-  const [hasAnyAdmin, setHasAnyAdmin] = useState<boolean>(true);
+  const [recoveryVerified, setRecoveryVerified] = useState<boolean>();
+  const [verifiedId, setVerifiedId] = useState('');
+  const [enrollment, setEnrollment] = useState<{ email: string; challengeToken?: string; error?: string } | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  const isSuperAdmin = isSuperAdminUser(currentUser);
-  const isAdmin = isAdminUser(currentUser, hasAnyAdmin);
+  const isSuperAdmin = verifiedId === currentUser.id && isSuperAdminUser(currentUser);
+  const isAdmin = verifiedId === currentUser.id && isAdminUser(currentUser);
 
   // Modals
   const [activeVideo, setActiveVideo] = useState<{ title: string; url: string } | null>(null);
@@ -268,7 +268,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (client) {
       try {
         channel = client.channel('worship-team-realtime');
-        for (const table of ['team_members', 'song_categories', 'songs', 'service_lineups', 'rehearsals']) {
+        for (const table of ['song_categories', 'songs', 'service_lineups', 'rehearsals']) {
           channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => syncAll(true));
         }
         channel.subscribe();
@@ -392,6 +392,12 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const res = await AuthService.registerUser(data);
     if (res.success && res.user) {
       const createdMember = res.user;
+      const email = data.email?.trim().toLowerCase();
+      if (email) {
+        const link = await AuthService.recoveryLink(createdMember.id, { email, currentPassword: data.password });
+        setEnrollment({ email, challengeToken: link.challengeToken, error: link.error });
+        setIsAuthModalOpen(true);
+      }
       setCurrentUser(createdMember);
       setIsAuthenticated(true);
       StorageService.setCurrentUser(createdMember);
@@ -402,7 +408,6 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const pulledMembers = StorageService.getMembers();
         if (!pulledMembers.some(m => m.id === createdMember.id)) {
           StorageService.saveMember(createdMember);
-          syncRecordToSupabase('team_members', createdMember);
         }
         setMembers(StorageService.getMembers());
         setSongs(StorageService.getSongs());
@@ -413,8 +418,11 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return res;
   };
 
-  const logoutUser = () => {
-    AuthService.clearSession();
+  const logoutUser = (remote = true) => {
+    setVerifiedId('');
+    setRecoveryVerified(undefined);
+    setEnrollment(null);
+    AuthService.clearSession(remote);
     setIsAuthenticated(false);
     setIsAuthModalOpen(false);
     if (activeModule === 'admin') {
@@ -431,11 +439,12 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (request !== roleRequest.current) return;
     if (!synced.isValidWorshipMember) {
       // Clear any leftover BJC Church App session so Worship App stays strictly separate
-      logoutUser();
+      logoutUser(false);
       return;
     }
     if (synced.badgeRoles) setBadgeRoles(synced.badgeRoles);
-    setHasAnyAdmin(synced.hasAnyAdmin);
+    setVerifiedId(currentUser.id);
+    setRecoveryVerified(synced.recoveryVerified);
     if (
       synced.role !== currentUser.role ||
       (synced.username && synced.username !== currentUser.username)
@@ -485,28 +494,10 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const verifyGmailResetCode = async (params: {
-    resetToken?: string;
-    challengeToken?: string;
-    otp?: string;
+    resetToken: string;
     newPassword: string;
   }) => {
     return AuthService.verifyGmailResetCode(params);
-  };
-
-  const updateRecoveryEmail = async (newEmail: string) => {
-    const res = await AuthService.updateRecoveryEmail(currentUser, newEmail);
-    if (res.success && res.email) {
-      const updatedUser: TeamMember = { ...currentUser, email: res.email };
-      setCurrentUser(updatedUser);
-      StorageService.setCurrentUser(updatedUser);
-      AuthService.saveSession(updatedUser);
-      const existingMember = members.find(m => m.id === currentUser.id);
-      if (existingMember) {
-        setMembers(StorageService.saveMember({ ...existingMember, email: res.email }));
-      }
-      logActivity('linked recovery Gmail');
-    }
-    return res;
   };
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string) => {
@@ -530,8 +521,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return { success: false, error: 'Only an appointed Admin can reset member accounts.' };
     }
     const res = await AuthService.adminResetMemberPassword({
-      ...params,
-      actingIsSuperAdmin: isSuperAdmin
+      ...params
     });
     if (res.success) {
       logActivity('reset account password for', params.targetName || `@${res.username}`);
@@ -541,25 +531,12 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const appointMemberAdmin = async (accountId: string, accountName: string, makeAdmin: boolean) => {
     if (!isSuperAdmin) {
-      return { success: false, error: 'Only the Super Admin (@quopiem) can appoint or remove Admins.' };
+      return { success: false, error: 'Only a Super Admin can appoint or remove Admins.' };
     }
     const res = await AuthService.setMemberAdminRole(accountId, makeAdmin);
     if (res.success) {
       logActivity(makeAdmin ? 'appointed as Admin' : 'removed Admin role from', accountName);
       await refreshAdminState();
-    }
-    return res;
-  };
-
-  const claimInitialAdmin = async () => {
-    const res = await AuthService.claimInitialAdmin(currentUser);
-    if (res.success) {
-      const updatedUser: TeamMember = { ...currentUser, role: 'admin' };
-      setCurrentUser(updatedUser);
-      setHasAnyAdmin(true);
-      StorageService.setCurrentUser(updatedUser);
-      AuthService.saveSession(updatedUser);
-      logActivity('initialized Ministry Admin access');
     }
     return res;
   };
@@ -643,21 +620,28 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Team Members
-  const saveMember = (member: TeamMember) => {
-    const updated = StorageService.saveMember(member);
-    setMembers(updated);
+  const saveMember = async (member: TeamMember) => {
+    const profile = sanitizeRecordForSupabase('team_members', member);
+    const result = await AuthService.request('save', { target: member.id, profile });
+    if (!result.success) {
+      window.alert(result.error || 'Unable to save this profile.');
+      return false;
+    }
+    setMembers(StorageService.saveMember(member));
+    if (member.id === currentUser.id) handleSetCurrentUser({ ...currentUser, ...profile, role: currentUser.role });
     logActivity('updated team member profile', member.name);
-    syncRecordToSupabase('team_members', member);
+    return true;
   };
 
-  const deleteMember = (id: string) => {
+  const deleteMember = async (id: string) => {
     const member = members.find(m => m.id === id);
-    const updated = StorageService.deleteMember(id);
-    setMembers(updated);
-    if (member) {
-      logActivity('permanently removed team member', member.name);
+    const result = await AuthService.request('delete', { target: id });
+    if (!result.success) {
+      window.alert(result.error || 'Unable to remove this member.');
+      return;
     }
-    deleteTeamMemberPermanently(id, member?.email).catch(console.warn);
+    setMembers(StorageService.deleteMember(id));
+    if (member) logActivity('permanently removed team member', member.name);
   };
 
   const updateVocalKey = (songId: string, vocalistId: string, key: string) => {
@@ -941,7 +925,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isAdmin,
         isSuperAdmin,
         badgeRoles,
-        hasAnyAdmin,
+        recoveryVerified: verifiedId === currentUser.id ? recoveryVerified : undefined,
         isOnline,
         isAuthModalOpen,
         setIsAuthModalOpen,
@@ -953,11 +937,11 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         requestGmailResetCode,
         verifyGmailOtpOnly,
         verifyGmailResetCode,
-        updateRecoveryEmail,
+        enrollment,
+        clearEnrollment: () => setEnrollment(null),
         changeOwnPassword,
         adminResetMemberPassword,
         appointMemberAdmin,
-        claimInitialAdmin,
         refreshAdminState,
         activeVideo,
         playVideo,

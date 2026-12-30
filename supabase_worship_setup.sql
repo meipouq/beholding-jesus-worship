@@ -207,9 +207,9 @@ alter table public.worship_team_auth enable row level security;
 
 -- Open Collaborative Team Access Policies (Idempotent: drops if already exists)
 drop policy if exists "Allow all on worship_team_auth" on public.worship_team_auth;
-create policy "Allow all on worship_team_auth" on public.worship_team_auth for all using (true) with check (true);
+revoke all on public.worship_team_auth from public, anon, authenticated;
 drop policy if exists "Allow all on team_members" on public.team_members;
-create policy "Allow all on team_members" on public.team_members for all using (true) with check (true);
+revoke all on public.team_members from public, anon, authenticated;
 
 drop policy if exists "Allow all on song_categories" on public.song_categories;
 create policy "Allow all on song_categories" on public.song_categories for all using (true) with check (true);
@@ -246,7 +246,7 @@ do $$
 declare
   tbl text;
 begin
-  for tbl in select unnest(array['team_members', 'worship_team_auth', 'songs', 'service_lineups', 'rehearsals', 'tasks', 'announcements', 'messages'])
+  for tbl in select unnest(array['songs', 'service_lineups', 'rehearsals', 'tasks', 'announcements', 'messages'])
   loop
     if not exists (
       select 1 from pg_publication_tables 
@@ -257,12 +257,9 @@ begin
   end loop;
 end $$;
 
--- Grant table and sequence permissions to anon and authenticated roles
+-- Keep app grants scoped. Never grant browser access across the shared public schema.
 grant usage on schema public to anon, authenticated;
-grant all on all tables in schema public to anon, authenticated;
-grant all on all sequences in schema public to anon, authenticated;
-grant all on all routines in schema public to anon, authenticated;
-
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on sequences to anon, authenticated;
-alter default privileges in schema public grant all on routines to anon, authenticated;
+grant select,insert,update,delete on public.song_categories,public.songs,public.vocalist_song_keys,
+  public.service_lineups,public.rehearsals,public.tasks,public.announcements,public.conversations,
+  public.messages,public.notifications to anon, authenticated;
+-- After importing the dedicated accounts, run supabase_recovery_email.sql.

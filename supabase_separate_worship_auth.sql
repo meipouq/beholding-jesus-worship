@@ -25,13 +25,14 @@ create table if not exists public.worship_team_auth (
 alter table public.worship_team_auth enable row level security;
 
 drop policy if exists "Allow all on worship_team_auth" on public.worship_team_auth;
-create policy "Allow all on worship_team_auth"
-  on public.worship_team_auth
-  for all
-  using (true)
-  with check (true);
-
-grant all on table public.worship_team_auth to anon, authenticated;
+revoke all on public.worship_team_auth from public,anon,authenticated;
+-- Do not copy credentials from the church app after the account cutover.
+do $$
+begin
+  if to_regclass('worship_private.sessions') is not null then
+    raise exception 'Dedicated account migration already completed';
+  end if;
+end $$;
 
 -- Copy ONLY active Worship Team accounts (those present in public.team_members)
 -- Leave BJC Church App accounts in church_members_auth completely untouched.
@@ -62,16 +63,3 @@ select
 from public.church_members_auth c
 inner join public.team_members t on t.id = c.id
 on conflict (id) do nothing;
-
--- Enable Realtime on worship_team_auth
-do $$
-begin
-  if not exists (
-    select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime'
-      and schemaname = 'public'
-      and tablename = 'worship_team_auth'
-  ) then
-    alter publication supabase_realtime add table public.worship_team_auth;
-  end if;
-end $$;

@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "ignoreCommand": "node scripts/check-account-rollout.mjs",
   "rewrites": [
     {
       "source": "/api/(.*)",

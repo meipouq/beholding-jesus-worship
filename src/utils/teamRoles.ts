@@ -170,27 +170,12 @@ export function canSingInLineup(member: TeamMember): boolean {
     (!member.instrument || /vocal|singer/i.test(member.instrument));
 }
 
-export function isSuperAdminUser(member?: Pick<TeamMember, 'role' | 'username'> | null): boolean {
-  if (!member) return false;
-  if (member.role === 'super_admin') return true;
-  if ((member.username || '').trim().toLowerCase() === 'quopiem') return true;
-  return false;
+export function isSuperAdminUser(member?: Pick<TeamMember, 'role'> | null): boolean {
+  return member?.role === 'super_admin';
 }
 
-export function isAdminUser(member?: Pick<TeamMember, 'role' | 'role_title' | 'username'> | null, hasAnyAppointedAdmin = true): boolean {
-  if (!member) return false;
-  if (isSuperAdminUser(member)) return true;
-  if (member.role === 'admin') return true;
-  // Bootstrap fallback: if no admin has been appointed in the database yet, Worship Leaders get initial admin access
-  if (!hasAnyAppointedAdmin) {
-    const roleTitle = (member.role_title || '').toLowerCase();
-    return (
-      roleTitle.includes('worship leader') ||
-      roleTitle.includes('ministry head') ||
-      roleTitle.includes('music director')
-    );
-  }
-  return false;
+export function isAdminUser(member?: Pick<TeamMember, 'role'> | null): boolean {
+  return isSuperAdminUser(member) || member?.role === 'admin';
 }
 
 export const TEAM_GROUP_META: Record<

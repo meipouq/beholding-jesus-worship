@@ -1,3 +1,4 @@
+import { AuthService } from './auth';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { normalizeLineup } from '../utils/lineupPublishing';
 import { parseServiceDateTime } from '../utils/serviceSchedule';
@@ -31,16 +32,6 @@ const TABLE_COLUMNS: Record<string, string[]> = {
   rehearsals: [
     'id', 'title', 'type', 'date', 'start_time', 'end_time', 'venue',
     'prep_notes', 'lineup_id', 'participants', 'created_by', 'created_at'
-  ],
-  worship_team_auth: [
-    'id', 'username', 'name', 'email', 'role', 'role_title', 'avatar',
-    'bio', 'salt', 'password_hash', 'failed_attempts', 'lockout_until',
-    'created_at', 'updated_at'
-  ],
-  church_members_auth: [
-    'id', 'username', 'name', 'email', 'role', 'role_title', 'avatar',
-    'bio', 'salt', 'password_hash', 'failed_attempts', 'lockout_until',
-    'created_at', 'updated_at'
   ],
   push_subscriptions: [
     'id', 'user_id', 'endpoint', 'p256dh', 'auth', 'user_agent', 'platform', 'created_at', 'updated_at'
@@ -155,16 +146,11 @@ export async function pushAllToSupabase(): Promise<{ success: boolean; message: 
   }
 
   try {
-    const members = StorageService.getMembers().map(m => sanitizeRecordForSupabase('team_members', m));
     const categories = StorageService.getCategories().map(c => sanitizeRecordForSupabase('song_categories', c));
     const songs = StorageService.getSongs().map(s => sanitizeRecordForSupabase('songs', s));
     const lineups = StorageService.getLineups().map(l => sanitizeRecordForSupabase('service_lineups', l));
     const rehearsals = StorageService.getRehearsals().map(r => sanitizeRecordForSupabase('rehearsals', r));
 
-    if (members.length > 0) {
-      const { error } = await client.from('team_members').upsert(members);
-      if (error) console.warn('Push team_members warning:', error.message);
-    }
 
     if (categories.length > 0) {
       const { error } = await client.from('song_categories').upsert(categories);
@@ -188,7 +174,7 @@ export async function pushAllToSupabase(): Promise<{ success: boolean; message: 
 
     return {
       success: true,
-      message: `Uploaded ${songs.length} songs, ${lineups.length} lineups, ${members.length} members and ${rehearsals.length} rehearsals to Supabase.`
+      message: `Uploaded ${songs.length} songs, ${lineups.length} lineups, and ${rehearsals.length} rehearsals to Supabase.`
     };
   } catch (err: any) {
     console.error('Push to Supabase failed:', err);
@@ -214,7 +200,7 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
       { data: lineups, error: linErr },
       { data: rehearsals, error: rehErr },
     ] = await Promise.all([
-      client.from('team_members').select('*'),
+      AuthService.request('directory').then(res => ({ data: res.members, error: !res.success })),
       client.from('song_categories').select('*'),
       client.from('songs').select('*'),
       client.from('service_lineups').select('*'),
@@ -222,16 +208,9 @@ export async function pullAllFromSupabase(): Promise<{ success: boolean; count: 
     ]);
 
     // Live sync: whether array is empty (due to deletions) or populated, update local storage!
-    // Never restore members that were permanently deleted locally; retry cloud delete if any linger
     if (!memErr && Array.isArray(members)) {
-      const deletedIds = new Set(StorageService.getDeletedMemberIds());
-      const staleDeleted = members.filter((m: any) => deletedIds.has(m.id));
-      for (const stale of staleDeleted) {
-        deleteTeamMemberPermanently(stale.id, stale.email).catch(console.warn);
-      }
-      const cleanMembers = members.filter((m: any) => !deletedIds.has(m.id));
-      StorageService.setMembers(cleanMembers);
-      totalPulled += cleanMembers.length;
+      StorageService.setMembers(members);
+      totalPulled += members.length;
     }
     if (!catErr && Array.isArray(categories) && categories.length > 0) {
       StorageService.setCategories(categories);
@@ -338,39 +317,6 @@ async function deleteRecord(table: string, id: string): Promise<SyncResult> {
     return { success: true };
   } catch (err) {
     console.warn(`Background delete from ${table} failed:`, err);
-    return { success: false, error: err };
-  }
-}
-
-// Permanently delete a team member from Supabase by clearing FK references first, then deleting from team_members & auth
-export async function deleteTeamMemberPermanently(id: string, email?: string): Promise<{ success: boolean; error?: any }> {
-  const client = getSupabase();
-  if (!client) return { success: false, error: 'Supabase client not available' };
-
-  try {
-    // 1. Detach foreign keys that might otherwise block DELETE with Postgres 23503
-    await Promise.all([
-      client.from('service_lineups').update({ worship_leader_id: null }).eq('worship_leader_id', id),
-      // Archived rows can still reference a member and block account deletion.
-      client.from('tasks').update({ assigned_to_id: null }).eq('assigned_to_id', id),
-      client.from('announcements').update({ author_id: null }).eq('author_id', id),
-      client.from('vocalist_song_keys').delete().eq('vocalist_id', id),
-    ]);
-
-    // 2. Delete from team_members
-    const { error: memDelErr } = await client.from('team_members').delete().eq('id', id);
-    if (memDelErr) {
-      console.warn('Permanent delete from team_members failed:', memDelErr);
-      return { success: false, error: memDelErr };
-    }
-
-    // 3. Delete matching Worship Team auth account by exact member ID only (never touch BJC Church App accounts by email)
-    await client.from('worship_team_auth').delete().eq('id', id);
-    await client.from('church_members_auth').delete().eq('id', id);
-
-    return { success: true };
-  } catch (err) {
-    console.warn('Permanent member deletion failed:', err);
     return { success: false, error: err };
   }
 }

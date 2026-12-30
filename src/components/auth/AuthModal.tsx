@@ -43,24 +43,27 @@ type Page = keyof typeof titles;
 type FormPage = Exclude<Page, 'profile'>;
 
 export function AuthModal() {
-  const { isAuthModalOpen } = useWorship();
+  const { isAuthModalOpen, currentUser } = useWorship();
   // Unmount on close so passwords and visibility toggles never survive reopening.
-  return isAuthModalOpen ? <ProfileDialog /> : null;
+  return isAuthModalOpen ? <ProfileDialog key={currentUser.id} /> : null;
 }
 
 function ProfileDialog() {
   const {
     currentUser,
     isAuthenticated,
+    enrollment,
+    clearEnrollment,
     isAdmin,
     isSuperAdmin,
-    hasAnyAdmin,
+    recoveryVerified,
     setIsAuthModalOpen,
     setActiveModule,
     logoutUser,
-    claimInitialAdmin,
   } = useWorship();
-  const [page, setPage] = useState<Page>(isAuthenticated ? 'profile' : 'login');
+  const [page, setPage] = useState<Page>(
+    enrollment ? 'recovery_email' : isAuthenticated ? 'profile' : 'login'
+  );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [switchUsername, setSwitchUsername] = useState('');
@@ -77,24 +80,17 @@ function ProfileDialog() {
   }, [page]);
 
   const close = () => {
-    if (!busy) setIsAuthModalOpen(false);
+    if (!busy) {
+      clearEnrollment();
+      setIsAuthModalOpen(false);
+    }
   };
   const go = (next: Page, message = '') => {
+    if (page === 'recovery_email' && next !== page) clearEnrollment();
     setNotice(message);
     setPage(next);
   };
   const back = page === 'reset' || !isAuthenticated ? 'login' : 'profile';
-  const claim = async () => {
-    setBusy(true);
-    try {
-      const res = await claimInitialAdmin();
-      setNotice(res.success ? 'You are now a ministry admin.' : res.error || 'Could not claim admin access.');
-    } catch {
-      setNotice('Could not claim admin access. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
   const role = isSuperAdmin ? 'Super Admin' : isAdmin ? 'Admin' : 'Member';
   return (
     <dialog
@@ -168,9 +164,11 @@ function ProfileDialog() {
                 icon={Mail}
                 title="Recovery email"
                 hint={
-                  AuthService.isRealRecoveryEmail(currentUser.email)
-                    ? currentUser.email
-                    : 'Link Gmail, Yahoo, or any email for recovery'
+                  recoveryVerified === undefined
+                    ? 'Verify or change your recovery address'
+                    : recoveryVerified
+                      ? 'Verified · Change email'
+                      : 'Verify your email to enable password resets'
                 }
                 disabled={busy}
                 onClick={() => go('recovery_email')}
@@ -184,29 +182,19 @@ function ProfileDialog() {
               />
               <Action icon={UserPlus} title="Create account" disabled={busy} onClick={() => go('register')} />
             </div>
-            {(isAdmin || !hasAnyAdmin) && (
+            {isAdmin && (
               <>
                 <div className="profile-caption">Ministry</div>
                 <div className="profile-actions">
-                  {isAdmin ? (
-                    <Action
-                      icon={ShieldCheck}
-                      title="Admin panel"
-                      hint="Team access and analytics"
-                      onClick={() => {
-                        setActiveModule('admin');
-                        close();
-                      }}
-                    />
-                  ) : (
-                    <Action
-                      icon={ShieldCheck}
-                      title="Claim admin"
-                      hint="Set up the first ministry admin"
-                      disabled={busy}
-                      onClick={claim}
-                    />
-                  )}
+                  <Action
+                    icon={ShieldCheck}
+                    title="Admin panel"
+                    hint="Team access and analytics"
+                    onClick={() => {
+                      setActiveModule('admin');
+                      close();
+                    }}
+                  />
                 </div>
               </>
             )}
@@ -296,35 +284,35 @@ function AccountForm({
     isAuthenticated,
     loginUser,
     registerUser,
+    refreshAdminState,
+    recoveryVerified,
     requestGmailResetCode,
     verifyGmailOtpOnly,
     verifyGmailResetCode,
-    updateRecoveryEmail,
+    enrollment,
     changeOwnPassword,
     setIsAuthModalOpen,
   } = useWorship();
   const [username, setUsername] = useState(page === 'register' ? '' : switchUsername);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState(
-    page === 'recovery_email' && AuthService.isRealRecoveryEmail(currentUser.email)
-      ? currentUser.email
-      : ''
+  const [email, setEmail] = useState(page === 'recovery_email' ? enrollment?.email || '' : '');
+  const [challengeToken, setChallengeToken] = useState(
+    page === 'recovery_email' ? enrollment?.challengeToken || '' : ''
   );
-  const [challengeToken, setChallengeToken] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [verifiedUsername, setVerifiedUsername] = useState('');
-  const [maskedEmail, setMaskedEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [role, setRole] = useState('Worship Team Vocalist');
   const [range, setRange] = useState<TeamMember['vocal_range']>('Alto');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(page === 'recovery_email' ? enrollment?.error || '' : '');
   const [availability, setAvailability] = useState<{ available: boolean; message: string }>();
   const registering = page === 'register';
   const login = page === 'login';
   const recoveryOnly = page === 'recovery_email';
+  const linkingCode = recoveryOnly && !!challengeToken;
   const gmailStep1 = page === 'reset' && !challengeToken && !resetToken;
   const gmailStep2 = page === 'reset' && !!challengeToken && !resetToken;
   const gmailStep3 = page === 'reset' && !!resetToken;
@@ -354,7 +342,8 @@ function AccountForm({
 
   const disabled =
     busy ||
-    (recoveryOnly && !AuthService.isRealRecoveryEmail(email)) ||
+    (recoveryOnly &&
+      (linkingCode ? otp.length !== 6 : !AuthService.isRealRecoveryEmail(email) || !current)) ||
     (gmailStep1 && !username.trim()) ||
     (gmailStep2 && otp.length !== 6) ||
     (gmailStep3 && (password.length < 6 || password !== confirm)) ||
@@ -374,16 +363,25 @@ function AccountForm({
     setError('');
     try {
       if (recoveryOnly) {
-        const res = await updateRecoveryEmail(email);
-        if (res.success) go('profile', 'Recovery email linked (' + res.email + ').');
-        else setError(res.error || 'Could not save recovery email.');
+        const res = await AuthService.recoveryLink(
+          currentUser.id,
+          linkingCode ? { challengeToken, otp } : { email, currentPassword: current }
+        );
+        if (!res.success) setError(res.error || 'Unable to verify this address.');
+        else if (res.challengeToken) {
+          setChallengeToken(res.challengeToken);
+          setCurrent('');
+          setOtp('');
+        } else if (res.email) {
+          void refreshAdminState();
+          go('profile', 'Recovery email verified. You can now use it to reset your password.');
+        }
       } else if (gmailStep1) {
         const res = await requestGmailResetCode(username);
         if (res.success && res.challengeToken) {
           setChallengeToken(res.challengeToken);
           setResetToken('');
           setVerifiedUsername(res.username || '');
-          setMaskedEmail(res.maskedEmail || 'your email');
           setOtp('');
           setPassword('');
           setConfirm('');
@@ -431,8 +429,9 @@ function AccountForm({
               vocalRange: range,
               instrument: deriveInstrumentForRole(role),
             });
-        if (res.success) setIsAuthModalOpen(false);
-        else setError(res.error || (login ? 'Could not sign in.' : 'Could not create account.'));
+        if (res.success) {
+          if (login || !email.trim()) setIsAuthModalOpen(false);
+        } else setError(res.error || (login ? 'Could not sign in.' : 'Could not create account.'));
       }
     } catch {
       setError('Could not complete this request. Please try again.');
@@ -445,20 +444,37 @@ function AccountForm({
     <form onSubmit={submit}>
       {page === 'reset' && (
         <div className="profile-steps" aria-label="Recovery progress">
-          <span data-state={gmailStep1 ? 'active' : 'done'}>
-            {gmailStep1 ? '1.' : '✓'} Send code
-          </span>
+          <span data-state={gmailStep1 ? 'active' : 'done'}>{gmailStep1 ? '1.' : '✓'} Send code</span>
           <span data-state={gmailStep2 ? 'active' : gmailStep3 ? 'done' : 'pending'}>
             {gmailStep3 ? '✓' : '2.'} Verify code
           </span>
-          <span data-state={gmailStep3 ? 'active' : 'pending'}>
-            3. New password
-          </span>
+          <span data-state={gmailStep3 ? 'active' : 'pending'}>3. New password</span>
         </div>
       )}
       <p>
         {recoveryOnly ? (
-          'Link your personal email (Gmail, Yahoo, Outlook, etc.) so you can receive a 6-digit recovery code anytime you forget your password.'
+          linkingCode ? (
+            <>
+              Enter the 6-digit code sent to <strong style={{ overflowWrap: 'anywhere' }}>{email}</strong>. It
+              expires in 10 minutes.{' '}
+              <button
+                type="button"
+                className="profile-link"
+                disabled={busy}
+                onClick={() => {
+                  setChallengeToken('');
+                  setOtp('');
+                  setError('');
+                }}
+              >
+                Change email or request a new code
+              </button>
+            </>
+          ) : recoveryVerified ? (
+            'Confirm your password to receive a code. Your verified address stays active until you verify the new one.'
+          ) : (
+            'Enter your email and current password. Verify the six-digit code to enable password resets, even if you added this address before.'
+          )
         ) : login ? (
           isAuthenticated ? (
             <>
@@ -473,7 +489,7 @@ function AccountForm({
           'Enter your @username or linked email (Gmail, Yahoo, etc.) to receive a 6-digit recovery code.'
         ) : gmailStep2 ? (
           <>
-            We sent a 6-digit code to <strong>{maskedEmail}</strong>. Verify it below to unlock password reset.{' '}
+            If your account has a recovery email, check it for a 6-digit code. It expires in 10 minutes.{' '}
             <button
               type="button"
               className="profile-link"
@@ -488,7 +504,16 @@ function AccountForm({
           </>
         ) : gmailStep3 ? (
           <>
-            Code verified{verifiedUsername ? <> for <strong>@{verifiedUsername}</strong></> : ''}! Now create your new password.
+            Code verified
+            {verifiedUsername ? (
+              <>
+                {' '}
+                for <strong>@{verifiedUsername}</strong>
+              </>
+            ) : (
+              ''
+            )}
+            ! Now create your new password.
           </>
         ) : registering ? (
           'Create a worship team profile. You’ll switch to the new account when it’s ready.'
@@ -497,7 +522,7 @@ function AccountForm({
         )}
       </p>
       <fieldset disabled={busy}>
-        {recoveryOnly && (
+        {recoveryOnly && !linkingCode && (
           <Field
             label="Recovery email (Gmail, Yahoo, etc.)"
             value={email}
@@ -544,7 +569,7 @@ function AccountForm({
         )}
         {registering && (
           <Field
-            label="Recovery email (optional)"
+            label="Recovery email (optional, verify after signup)"
             required={false}
             value={email}
             onChange={(v) => setEmail(v.trim())}
@@ -553,7 +578,7 @@ function AccountForm({
             placeholder="name@gmail.com or name@yahoo.com"
           />
         )}
-        {gmailStep2 && (
+        {(gmailStep2 || linkingCode) && (
           <div className="profile-otp">
             <Field
               label="6-digit code from email"
@@ -597,7 +622,7 @@ function AccountForm({
             )}
           </div>
         )}
-        {page === 'change' && (
+        {(page === 'change' || (recoveryOnly && !linkingCode)) && (
           <Field
             label="Current password"
             value={current}
@@ -647,7 +672,9 @@ function AccountForm({
           {busy
             ? 'Please wait…'
             : recoveryOnly
-              ? 'Save recovery email'
+              ? linkingCode
+                ? 'Verify email'
+                : 'Send verification code'
               : gmailStep1
                 ? 'Send 6-digit code'
                 : gmailStep2
@@ -655,10 +682,10 @@ function AccountForm({
                   : gmailStep3
                     ? 'Save new password'
                     : page === 'change'
-                    ? 'Update password'
-                    : login && !isAuthenticated
-                      ? 'Sign in'
-                      : titles[page]}
+                      ? 'Update password'
+                      : login && !isAuthenticated
+                        ? 'Sign in'
+                        : titles[page]}
           <ArrowRight />
         </button>
         {login && (
@@ -704,6 +731,9 @@ function Field({
         <input
           id={id}
           required={required}
+          inputMode={
+            autoComplete === 'one-time-code' ? 'numeric' : autoComplete === 'email' ? 'email' : undefined
+          }
           autoComplete={autoComplete}
           autoCapitalize={autoComplete === 'name' ? 'words' : 'none'}
           spellCheck={false}
