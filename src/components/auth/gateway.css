@@ -208,6 +208,7 @@
 }
 .entry-control {
   display: flex;
+  overflow: hidden;
   align-items: center;
   gap: 10px;
   background: #13110f;
@@ -241,6 +242,11 @@
   padding: 0 12px 0 0;
   height: 48px;
   box-shadow: none;
+}
+.entry-control input:-webkit-autofill {
+  -webkit-text-fill-color: var(--paper);
+  box-shadow: 0 0 0 100px #13110f inset;
+  caret-color: var(--paper);
 }
 .entry-control input::placeholder {
   color: #938a80;

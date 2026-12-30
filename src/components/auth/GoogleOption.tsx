@@ -17,7 +17,7 @@ let sdk: Promise<GoogleAPI> | undefined;
 function loadGoogle() {
   return (sdk ??= new Promise<GoogleAPI>((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
+    script.src = 'https://accounts.google.com/gsi/client?hl=en';
     script.async = true;
     script.onload = () =>
       resolve((window as unknown as { google: { accounts: { id: GoogleAPI } } }).google.accounts.id);
@@ -128,6 +128,7 @@ export function GoogleOption(props: Props) {
             theme: 'filled_black',
             shape: 'pill',
             logo_alignment: 'center',
+            locale: 'en',
             text: registering ? 'signup_with' : 'continue_with',
             width,
           });
@@ -213,7 +214,7 @@ export function GoogleOption(props: Props) {
         <div className="google-target" ref={button} inert={disabled} />
       )}
       {error && <span role="alert">{error}</span>}
-      {!actor && <span className="google-divider">or {registering ? 'register' : 'sign in'} with a username</span>}
+      {!actor && <span className="google-divider">or use your username</span>}
     </div>
   );
 }

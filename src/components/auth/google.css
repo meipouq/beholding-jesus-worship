@@ -14,7 +14,7 @@
 }
 .entry-body .google-option {
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 16px;
   margin-block: 20px 16px;
 }
 .google-target {
@@ -23,13 +23,21 @@
   justify-content: center;
   width: 100%;
   max-width: 400px;
-  min-height: 40px;
+  /* The large Google button is 40px tall. Clip the iframe's extra outer gutters. */
+  height: 40px;
+  overflow: hidden;
+  color-scheme: light;
   margin: 3px auto;
   min-width: 0;
   border-radius: 999px;
   background: #202124;
   box-shadow: 0 0 0 1px #eac89266, 0 3px 10px #0002;
   transition: box-shadow 160ms ease;
+}
+.google-target iframe {
+  display: block;
+  background: transparent;
+  border: 0;
 }
 .google-target:empty {
   background: transparent;
