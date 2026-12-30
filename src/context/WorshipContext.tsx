@@ -52,6 +52,7 @@ interface WorshipContextType {
   setIsAuthModalOpen: (open: boolean) => void;
   isUserModalOpen: boolean; // Alias for backward compatibility
   setIsUserModalOpen: (open: boolean) => void;
+  completeLogin: (user:TeamMember)=>void;
   loginUser: (username:string,password:string,entry?:CodeEntry)=>Promise<AccountResult>;
   updatePhoto: (avatar:string)=>Promise<AccountResult>;
   registerUser: (data: {
@@ -373,22 +374,24 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return result;
   };
 
+  const completeLogin = (loggedUser: TeamMember) => {
+    AuthService.saveSession(loggedUser);
+    setCurrentUser(loggedUser);
+    setIsAuthenticated(true);
+    StorageService.setCurrentUser(loggedUser);
+    logActivity('logged in as author', `@${loggedUser.username}`);
+    confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
+    pullAllFromSupabase().then(() => {
+      setMembers(StorageService.getMembers());
+      setSongs(StorageService.getSongs());
+      setLineups(StorageService.getLineups());
+      setRehearsals(StorageService.getRehearsals());
+    }).catch(console.warn);
+  };
+
   const loginUser = async (username: string, password: string, entry?:CodeEntry) => {
     const res = await AuthService.loginUser(username, password,entry);
-    if (res.success && res.user) {
-      const loggedUser = res.user;
-      setCurrentUser(loggedUser);
-      setIsAuthenticated(true);
-      StorageService.setCurrentUser(loggedUser);
-      logActivity('logged in as author', `@${loggedUser.username}`);
-      confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
-      pullAllFromSupabase().then(() => {
-        setMembers(StorageService.getMembers());
-        setSongs(StorageService.getSongs());
-        setLineups(StorageService.getLineups());
-        setRehearsals(StorageService.getRehearsals());
-      }).catch(console.warn);
-    }
+    if (res.success && res.user) completeLogin(res.user);
     return res;
   };
 
@@ -944,6 +947,7 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isUserModalOpen: isAuthModalOpen,
         setIsUserModalOpen: setIsAuthModalOpen,
         loginUser,
+        completeLogin,
         updatePhoto,
         registerUser,
         logoutUser,

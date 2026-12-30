@@ -22,6 +22,7 @@ import { AvatarFrame, Verified } from '../common/RoleIdentity';
 import { useWorship } from '../../context/WorshipContext';
 import { AuthService } from '../../services/auth';
 import './profile.css';
+import { GoogleOption } from './GoogleOption';
 import { profilePhoto } from '../../utils/profilePhoto';
 
 const titles = {
@@ -55,11 +56,12 @@ function ProfileDialog() {
     logoutUser,
   } = useWorship();
   const [page, setPage] = useState<Page>(
-    enrollment ? 'recovery_email' : isAuthenticated ? 'profile' : 'login'
+    enrollment ? 'recovery_email' : isAuthenticated ? 'profile' : 'login',
   );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [switchUsername, setSwitchUsername] = useState('');
+  const [hasPassword, setHasPassword] = useState(true);
   const photoInput = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState('');
   const upload = async (file: File) => {
@@ -192,22 +194,43 @@ function ProfileDialog() {
                   : 'Upload profile photo'}
             </button>
             {photoError && <div role="alert">{photoError}</div>}
-            <div className="profile-caption">Account</div>
+            <div className="profile-caption">Sign-in &amp; security</div>
+            <GoogleOption actor={currentUser.id} disabled={busy} onBusy={setBusy} onStatus={setHasPassword} />
             <div className="profile-actions">
-              <Action
-                icon={Mail}
-                title="Recovery email"
-                hint={
-                  recoveryVerified === undefined
-                    ? 'Verify or change your recovery address'
-                    : recoveryVerified
-                      ? 'Verified · Change email'
-                      : 'Verify your email to enable password resets'
-                }
-                disabled={busy}
-                onClick={() => go('recovery_email')}
-              />
-              <Action icon={KeyRound} title="Change password" disabled={busy} onClick={() => go('change')} />
+              {hasPassword ? (
+                <>
+                  <Action
+                    icon={Mail}
+                    title="Recovery email"
+                    hint={
+                      recoveryVerified === undefined
+                        ? 'Verify or change your recovery address'
+                        : recoveryVerified
+                          ? 'Verified · Change email'
+                          : 'Verify your email to enable password resets'
+                    }
+                    disabled={busy}
+                    onClick={() => go('recovery_email')}
+                  />
+                  <Action
+                    icon={KeyRound}
+                    title="Change password"
+                    disabled={busy}
+                    onClick={() => go('change')}
+                  />
+                </>
+              ) : (
+                <Action
+                  icon={KeyRound}
+                  title="Set up a password"
+                  hint="Verify your Google email with a code"
+                  disabled={busy}
+                  onClick={() => {
+                    setSwitchUsername(currentUser.username || '');
+                    go('reset');
+                  }}
+                />
+              )}
               <Action
                 icon={ArrowRightLeft}
                 title="Switch account"
@@ -328,7 +351,7 @@ function AccountForm({
   const [username, setUsername] = useState(switchUsername);
   const [email, setEmail] = useState(page === 'recovery_email' ? enrollment?.email || '' : '');
   const [challengeToken, setChallengeToken] = useState(
-    page === 'recovery_email' ? enrollment?.challengeToken || '' : ''
+    page === 'recovery_email' ? enrollment?.challengeToken || '' : '',
   );
   const [resetToken, setResetToken] = useState('');
   const [verifiedUsername, setVerifiedUsername] = useState('');
@@ -388,7 +411,7 @@ function AccountForm({
       if (recoveryOnly) {
         const res = await AuthService.recoveryLink(
           currentUser.id,
-          linkingCode ? { challengeToken, otp } : { email, currentPassword: current }
+          linkingCode ? { challengeToken, otp } : { email, currentPassword: current },
         );
         if (!res.success) setError(res.error || 'Unable to verify this address.');
         else if (res.challengeToken) {

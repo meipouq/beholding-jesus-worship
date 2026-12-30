@@ -1,0 +1,78 @@
+.google-option,
+.google-identity {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.google-target {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  min-width: 0;
+}
+.google-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #c5b8a6;
+}
+.google-divider::before,
+.google-divider::after {
+  content: '';
+  height: 1px;
+  background: #ffffff24;
+  flex: 1;
+}
+.google-identity,
+.profile-dialog .google-option {
+  background: #eab2490c;
+  border: 1px solid #eab2493b;
+  border-radius: 16px;
+  padding: 14px;
+}
+.google-identity {
+  display: flex;
+  align-items: center;
+}
+.google-identity img {
+  border-radius: 50%;
+}
+.google-identity button,
+.google-option button {
+  color: #f2c26c;
+  background: transparent;
+  border: 0;
+  font-weight: 600;
+  padding: 10px;
+  cursor: pointer;
+}
+.google-identity button {
+  margin-left: auto;
+}
+.google-option form {
+  display: grid;
+  gap: 10px;
+}
+.google-option input {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  margin-top: 6px;
+  color: white;
+  background: #171411;
+  border: 1px solid #ffffff40;
+  border-radius: 10px;
+}
+.google-option button[type='submit'],
+.google-option form button:first-of-type {
+  color: #241b12;
+  background: #efbc61;
+  border-radius: 12px;
+}
+.google-option [role='alert'] {
+  color: #ffada3;
+}

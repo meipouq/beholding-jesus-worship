@@ -20,6 +20,7 @@ import {
 import { useWorship } from '../../context/WorshipContext';
 import { AuthService } from '../../services/auth';
 import './gateway.css';
+import { GoogleOption, googleRequest, type GoogleIdentity } from './GoogleOption';
 import { TeamMember } from '../../types';
 import {
   MINISTRY_ROLE_OPTIONS,
@@ -130,8 +131,16 @@ function PasswordPair({
 }
 
 export const AuthGatewayView: React.FC = () => {
-  const { loginUser, registerUser, requestGmailResetCode, verifyGmailOtpOnly, verifyGmailResetCode } =
-    useWorship();
+  const [google, setGoogle] = useState<GoogleIdentity>();
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const {
+    completeLogin,
+    loginUser,
+    registerUser,
+    requestGmailResetCode,
+    verifyGmailOtpOnly,
+    verifyGmailResetCode,
+  } = useWorship();
 
   const [viewMode, setViewMode] = useState<'login' | 'register' | 'reset'>('login');
   const [securityStep, setSecurityStep] = useState(false);
@@ -209,7 +218,7 @@ export const AuthGatewayView: React.FC = () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [regUsername, securityStep, viewMode]);
+  }, [regUsername, securityStep, viewMode, google]);
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
@@ -348,6 +357,28 @@ export const AuthGatewayView: React.FC = () => {
     if (!securityStep) {
       if (regFullName.trim().length < 2) return setRegError('Enter your full name.');
       if (usernameStatus.available === false) return;
+      if (google) {
+        setRegLoading(true);
+        try {
+          const result = await googleRequest('register', {
+            credential: google.credential,
+            username: regUsername,
+            profile: {
+              name: regFullName,
+              role_title: regRoleTitle,
+              instrument: regInstrument,
+              vocal_range: regVocalRange,
+            },
+          });
+          if (result.user) completeLogin(result.user);
+          else setRegError('Please select your Google account again.');
+        } catch (err) {
+          setRegError(err instanceof Error ? err.message : 'Please try again.');
+        } finally {
+          setRegLoading(false);
+        }
+        return;
+      }
       setSecurityStep(true);
       return;
     }
@@ -386,7 +417,7 @@ export const AuthGatewayView: React.FC = () => {
 
   const registering = viewMode === 'register';
   const resetting = viewMode === 'reset';
-  const busy = loginLoading || regLoading || gmailBusy;
+  const busy = loginLoading || regLoading || gmailBusy || googleBusy;
   const error = resetting ? gmailError : registering ? regError : loginError;
   const success = resetting ? null : registering ? regSuccess : loginSuccess;
   const step = resetting ? (gmailResetToken ? 2 : gmailChallengeToken ? 1 : 0) : securityStep ? 1 : 0;
@@ -419,6 +450,12 @@ export const AuthGatewayView: React.FC = () => {
 
   const changeMode = (mode: typeof viewMode) => {
     if (busy || mode === viewMode) return;
+    if (google) {
+      setGoogle(undefined);
+      setRegFullName('');
+      setRegUsername('');
+      setUsernameStatus({ checking: false });
+    }
     setLoginError(null);
     setLoginSuccess(null);
     setRegError(null);
@@ -438,7 +475,7 @@ export const AuthGatewayView: React.FC = () => {
     setViewMode(mode);
   };
 
-  const page = viewMode + step;
+  const page = google ? 'google' : viewMode + step;
   const title = React.useRef<HTMLHeadingElement>(null);
   const previousPage = React.useRef(page);
   useEffect(() => {
@@ -501,9 +538,49 @@ export const AuthGatewayView: React.FC = () => {
             <h1 ref={title} tabIndex={-1} id="entry-heading">
               {heading}
             </h1>
-            <p>{description}</p>
+            <p>
+              {google
+                ? 'New members can use this email for recovery. Already a member? Cancel, sign in with your username, then connect Google in Profile.'
+                : description}
+            </p>
           </div>
-          {(resetting || registering) && (
+          {google ? (
+            <div className="google-identity">
+              {google.picture && (
+                <img src={google.picture} alt="" width="36" height="36" referrerPolicy="no-referrer" />
+              )}
+              <span>{google.email}</span>
+              <button type="button" disabled={busy} onClick={() => changeMode('login')}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            !resetting &&
+            !securityStep && (
+              <GoogleOption
+                registering={registering}
+                onLogin={completeLogin}
+                disabled={busy}
+                onBusy={setGoogleBusy}
+                onPending={(identity) => {
+                  const username = identity.email
+                    .split('@')[0]
+                    .replace(/[^a-z0-9_.]/g, '')
+                    .slice(0, 25);
+                  setGoogle(identity);
+                  setViewMode('register');
+                  setRegError(null);
+                  setRegFullName(identity.name);
+                  setRegUsername(username);
+                  setUsernameStatus({ checking: username.length >= 3 });
+                  setLoginPassword('');
+                  setRegPassword('');
+                  setRegConfirmPassword('');
+                }}
+              />
+            )
+          )}
+          {!google && (resetting || registering) && (
             <ol className="entry-progress">
               {steps.map((label, i) => (
                 <li key={label} aria-current={i === step ? 'step' : undefined} data-complete={i < step}>
@@ -773,7 +850,7 @@ export const AuthGatewayView: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      {submitLabel}
+                      {google ? 'Complete registration' : submitLabel}
                       <ArrowRight />
                     </>
                   )}
