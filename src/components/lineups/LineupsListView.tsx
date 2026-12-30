@@ -6,7 +6,7 @@ import { LineupCard } from './LineupCard';
 import { LineupBuilderView } from './LineupBuilderView';
 import { LineupPrintModal } from './LineupPrintModal';
 import { LineupShareModal } from './LineupShareModal';
-import { getLineupSchedule } from '../../utils/serviceSchedule';
+import { getLineupLifecycleStatus, getLineupSchedule } from '../../utils/serviceSchedule';
 
 const filters = ['All', 'Upcoming', 'Drafts', 'Completed', 'Cancelled'] as const;
 type Filter = (typeof filters)[number];
@@ -38,7 +38,32 @@ export const LineupsListView: React.FC = () => {
       window.removeEventListener('focus', refresh);
     };
   }, [isBuilding]);
-  if (isBuilding) return <LineupBuilderView lineupId={activeLineupId} onBack={() => setIsBuilding(false)} />;
+  const publishedId = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    if (isBuilding || !publishedId.current) return;
+    const card = document.getElementById('service-' + publishedId.current);
+    publishedId.current = null;
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: 'center' });
+  }, [isBuilding]);
+
+  const clearShared = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete('lineup');
+    history.replaceState(history.state, '', url);
+    setShared(null);
+  };
+  const finishPublish = (lineup: ServiceLineup) => {
+    const publishedAt = new Date();
+    if (shared && shared !== lineup.id) clearShared();
+    setNow(publishedAt);
+    setFilter(getLineupLifecycleStatus(lineup, publishedAt) === 'completed' ? 'Completed' : 'Upcoming');
+    publishedId.current = lineup.id;
+    setIsBuilding(false);
+  };
+  if (isBuilding) return (
+    <LineupBuilderView lineupId={activeLineupId} onBack={() => setIsBuilding(false)} onPublished={finishPublish} />
+  );
   const edit = (id: string | null) => {
     setActiveLineupId(id);
     setIsBuilding(true);
@@ -76,14 +101,7 @@ export const LineupsListView: React.FC = () => {
       <div className="set-top">
         <h1>Service Lineups</h1>
         {shared ? (
-          <button
-            onClick={() => {
-              const url = new URL(location.href);
-              url.searchParams.delete('lineup');
-              history.replaceState(history.state, '', url);
-              setShared(null);
-            }}
-          >
+          <button onClick={clearShared}>
             All lineups
           </button>
         ) : (

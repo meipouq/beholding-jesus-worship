@@ -82,7 +82,8 @@ export function LineupCard({
     callback();
   };
   return (
-    <article className={'set-card' + (featured ? ' is-featured' : '')}>
+    <article id={'service-' + lineup.id} tabIndex={-1} aria-label={lineup.title}
+      className={'set-card' + (featured ? ' is-featured' : '')}>
       <header>
         <div>
           <span className={'set-state ' + status}>{next ? 'Next up' : status}</span>

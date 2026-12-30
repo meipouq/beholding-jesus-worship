@@ -55,9 +55,10 @@ const CATEGORIES = ['JOYFUL', 'SOLEMN', 'UPLIFTING', 'FAST PRAISE', 'SLOW WORSHI
 interface LineupBuilderViewProps {
   lineupId: string | null;
   onBack: () => void;
+  onPublished: (lineup: ServiceLineup) => void;
 }
 
-export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, onBack }) => {
+export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, onBack, onPublished }) => {
   const {
     lineups,
     songs,
@@ -393,7 +394,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
     setSaving(true);
     try {
       const ok = await saveLineup(savedLineup, newStatus === 'published');
-      if (newStatus === 'draft' || ok) setStatus(newStatus);
+      if (newStatus === 'draft') setStatus(newStatus);
       if (!ok)
         notify(
           newStatus === 'draft'
@@ -401,6 +402,7 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
             : 'Could not publish. Check your connection and try again.'
         );
       else if (newStatus === 'draft') notify('Lineup draft saved.', 'success');
+      else onPublished(savedLineup);
     } finally {
       setSaving(false);
     }

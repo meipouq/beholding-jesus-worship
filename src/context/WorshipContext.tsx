@@ -707,31 +707,31 @@ export const WorshipProvider: React.FC<{ children: React.ReactNode }> = ({ child
       logActivity(notify ? 'published service lineup' : 'created service lineup', updatedLineup.title);
     if (!notify) return true;
     setLineups(StorageService.saveLineup(updatedLineup));
+    const ended =
+      parseServiceDateTime(updatedLineup.service_date, updatedLineup.service_time).endDate.getTime() <=
+      Date.now();
+    showNotice(ended ? 'Lineup published to Completed.' : 'Lineup published to the Home dashboard.', 'success');
     const notice = publicationNotice(updatedLineup);
     if (notice) {
       if (!StorageService.getNotifications().some((n) => n.id === notice.id)) {
         setNotifications(StorageService.addNotification({ ...notice, actor_id: currentUser.id }));
       }
-      const result = await dispatchPushBroadcast({
+      // The lineup is already saved. Phone delivery must not block leaving the editor.
+      void dispatchPushBroadcast({
         title: notice.title,
         body: notice.message,
         url: '/?module=lineups',
         category: 'lineup',
         notification_id: notice.id,
+      }).then((delivery) => {
+        if (!delivery.success) {
+          showNotice('Phone alerts failed. ' + (delivery.error || 'Check push settings.'), 'warning');
+        } else if (!delivery.sentCount) {
+          showNotice('No devices accepted a phone alert. Check notification settings.', 'warning');
+        } else if (delivery.failedCount) {
+          showNotice('Phone alerts failed for ' + delivery.failedCount + ' device(s).', 'warning');
+        }
       });
-      const ended =
-        parseServiceDateTime(updatedLineup.service_date, updatedLineup.service_time).endDate.getTime() <=
-        Date.now();
-      const destination = ended ? 'Service history' : 'the Home dashboard';
-      const delivery = !result.success
-        ? 'Phone alerts failed. ' + (result.error || 'Check push settings.')
-        : !result.sentCount
-          ? 'No devices accepted a push notification. Check notification settings.'
-          : 'Push accepted for ' +
-            result.sentCount +
-            ' device(s).' +
-            (result.failedCount ? ' Failed for ' + result.failedCount + '.' : '');
-      showNotice('Published to ' + destination + '. ' + delivery, result.success && result.sentCount && !result.failedCount ? 'success' : 'warning');
     }
     return true;
   };
