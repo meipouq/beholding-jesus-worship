@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
-  Music2,
-  Users,
-  Heart,
   ArrowLeft,
   AtSign,
   Lock,
@@ -12,21 +9,23 @@ import {
   EyeOff,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
+  ChevronDown,
+  LoaderCircle,
+  type LucideIcon,
   Download,
   KeyRound,
   Mail,
-  X
+  X,
 } from 'lucide-react';
 import { useWorship } from '../../context/WorshipContext';
 import { AuthService } from '../../services/auth';
-import { StorageService } from '../../services/storage';
+import './gateway.css';
 import { TeamMember } from '../../types';
 import {
   MINISTRY_ROLE_OPTIONS,
   VOCAL_RANGES,
   deriveInstrumentForRole,
-  isVocalRoleTitle
+  isVocalRoleTitle,
 } from '../../utils/teamRoles';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -34,17 +33,108 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-export const AuthGatewayView: React.FC = () => {
-  const {
-    loginUser,
-    registerUser,
-    requestGmailResetCode,
-    verifyGmailOtpOnly,
-    verifyGmailResetCode
-  } = useWorship();
+type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  hint?: React.ReactNode;
+  action?: React.ReactNode;
+};
 
-  // Mode: 'landing' (mockup visual) | 'login' | 'register' | 'reset'
-  const [viewMode, setViewMode] = useState<'landing' | 'login' | 'register' | 'reset'>('landing');
+function Field({ id, label, icon: Icon, hint, action, type = 'text', ...props }: FieldProps) {
+  const [visible, setVisible] = useState(false);
+  const secret = type === 'password';
+  return (
+    <div className="entry-field">
+      <div className="entry-label">
+        <label htmlFor={id}>{label}</label>
+        {action}
+      </div>
+      <div className="entry-control">
+        <Icon aria-hidden="true" />
+        <input
+          {...props}
+          id={id}
+          name={id}
+          type={secret && visible ? 'text' : type}
+          aria-describedby={hint ? id + '-hint' : undefined}
+        />
+        {secret && (
+          <button
+            type="button"
+            aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff /> : <Eye />}
+          </button>
+        )}
+      </div>
+      {hint && (
+        <div className="entry-hint" id={id + '-hint'}>
+          {hint}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PasswordPair({
+  password,
+  confirm,
+  setPassword,
+  setConfirm,
+}: {
+  password: string;
+  confirm: string;
+  setPassword: (value: string) => void;
+  setConfirm: (value: string) => void;
+}) {
+  const mismatch = !!confirm && password !== confirm;
+  return (
+    <>
+      <Field
+        id="new-password"
+        icon={Lock}
+        label="New password"
+        type="password"
+        autoComplete="new-password"
+        required
+        minLength={6}
+        placeholder="At least 6 characters"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        hint={password && password.length < 6 ? 'Use at least 6 characters.' : undefined}
+      />
+      <Field
+        id="confirm-password"
+        icon={Lock}
+        label="Confirm password"
+        type="password"
+        autoComplete="new-password"
+        required
+        minLength={6}
+        placeholder="Repeat your password"
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+        aria-invalid={mismatch}
+        hint={
+          confirm && (
+            <span role="status" className={mismatch ? 'entry-error' : 'entry-good'}>
+              {mismatch ? 'Passwords don’t match.' : password.length >= 6 ? 'Passwords match' : ''}
+            </span>
+          )
+        }
+      />
+    </>
+  );
+}
+
+export const AuthGatewayView: React.FC = () => {
+  const { loginUser, registerUser, requestGmailResetCode, verifyGmailOtpOnly, verifyGmailResetCode } =
+    useWorship();
+
+  const [viewMode, setViewMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [securityStep, setSecurityStep] = useState(false);
 
   // PWA Install state
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -53,7 +143,6 @@ export const AuthGatewayView: React.FC = () => {
   // Login form state
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginSuccess, setLoginSuccess] = useState<string | null>(null);
@@ -66,7 +155,6 @@ export const AuthGatewayView: React.FC = () => {
   const [gmailOtpCode, setGmailOtpCode] = useState('');
   const [gmailNewPassword, setGmailNewPassword] = useState('');
   const [gmailConfirmPassword, setGmailConfirmPassword] = useState('');
-  const [showGmailPassword, setShowGmailPassword] = useState(false);
   const [gmailBusy, setGmailBusy] = useState(false);
   const [gmailError, setGmailError] = useState<string | null>(null);
 
@@ -76,26 +164,19 @@ export const AuthGatewayView: React.FC = () => {
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
-  const [showRegPassword, setShowRegPassword] = useState(false);
   const [regVocalRange, setRegVocalRange] = useState<TeamMember['vocal_range']>('Alto');
   const [regRoleTitle, setRegRoleTitle] = useState('Worship Team Vocalist');
   const [regInstrument, setRegInstrument] = useState('Vocals');
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
   const [regSuccess, setRegSuccess] = useState<string | null>(null);
-  const [usernameStatus, setUsernameStatus] = useState<{ checking: boolean; available?: boolean; message?: string }>({ checking: false });
-
-  // Known local members for quick-select
-  const [availableMembers, setAvailableMembers] = useState<TeamMember[]>([]);
+  const [usernameStatus, setUsernameStatus] = useState<{
+    checking: boolean;
+    available?: boolean;
+    message?: string;
+  }>({ checking: false });
 
   useEffect(() => {
-    try {
-      const mems = StorageService.getMembers();
-      setAvailableMembers(mems);
-    } catch (e) {
-      console.warn('Failed to load local members:', e);
-    }
-
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
@@ -107,35 +188,35 @@ export const AuthGatewayView: React.FC = () => {
     };
   }, []);
 
-  // Debounced username check for register
+  // Ignore late responses if the member edits the username or leaves the form.
   useEffect(() => {
-    const raw = regUsername.trim();
-    if (!raw || raw.length < 3) {
-      setUsernameStatus({ checking: false });
-      return;
-    }
-
-    setUsernameStatus({ checking: true });
-    const timer = setTimeout(async () => {
-      const res = await AuthService.checkUsernameAvailable(raw);
-      setUsernameStatus({
-        checking: false,
-        available: res.available,
-        message: res.available ? 'Username is available' : res.error
-      });
+    if (viewMode !== 'register' || securityStep || regUsername.length < 3) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await AuthService.checkUsernameAvailable(regUsername);
+        if (active)
+          setUsernameStatus({
+            checking: false,
+            available: res.available,
+            message: res.available ? 'Username available' : res.error,
+          });
+      } catch {
+        if (active) setUsernameStatus({ checking: false, message: 'We’ll check again when you register.' });
+      }
     }, 350);
-
-    return () => clearTimeout(timer);
-  }, [regUsername]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [regUsername, securityStep, viewMode]);
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
       try {
         await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === 'accepted') {
-          setDeferredPrompt(null);
-        }
+        await deferredPrompt.userChoice;
+        setDeferredPrompt(null);
       } catch (err) {
         console.warn('PWA install error:', err);
         setShowInstallHelp(true);
@@ -195,7 +276,7 @@ export const AuthGatewayView: React.FC = () => {
     try {
       const res = await verifyGmailOtpOnly({
         challengeToken: gmailChallengeToken,
-        otp: gmailOtpCode
+        otp: gmailOtpCode,
       });
 
       if (res.success && res.resetToken) {
@@ -227,7 +308,7 @@ export const AuthGatewayView: React.FC = () => {
     try {
       const res = await verifyGmailResetCode({
         resetToken: gmailResetToken,
-        newPassword: gmailNewPassword
+        newPassword: gmailNewPassword,
       });
 
       if (res.success) {
@@ -241,7 +322,7 @@ export const AuthGatewayView: React.FC = () => {
         setLoginPassword('');
         setLoginError(null);
         setLoginSuccess(
-          `Password verified via email and updated${res.username ? ` for @${res.username}` : ''}! Sign in below.`
+          `Password verified via email and updated${res.username ? ` for @${res.username}` : ''}! Sign in below.`,
         );
         setGmailChallengeToken(null);
         setGmailResetToken(null);
@@ -264,7 +345,16 @@ export const AuthGatewayView: React.FC = () => {
     e.preventDefault();
     setRegError(null);
     setRegSuccess(null);
-
+    if (!securityStep) {
+      if (regFullName.trim().length < 2) return setRegError('Enter your full name.');
+      if (usernameStatus.available === false) return;
+      setSecurityStep(true);
+      return;
+    }
+    if (regEmail.trim() && !AuthService.isRealRecoveryEmail(regEmail)) {
+      setRegError('Enter a valid recovery email or leave it blank.');
+      return;
+    }
     if (regPassword !== regConfirmPassword) {
       setRegError('Passwords do not match. Please verify that both passwords are identical.');
       return;
@@ -279,11 +369,11 @@ export const AuthGatewayView: React.FC = () => {
         email: regEmail,
         roleTitle: regRoleTitle,
         vocalRange: regVocalRange,
-        instrument: regInstrument
+        instrument: regInstrument,
       });
 
       if (res.success) {
-        setRegSuccess(`Welcome @${regUsername}! Logging you in...`);
+        setRegSuccess('Account created. Signing you in…');
       } else {
         setRegError(res.error || 'Failed to create account.');
       }
@@ -294,828 +384,413 @@ export const AuthGatewayView: React.FC = () => {
     }
   };
 
+  const registering = viewMode === 'register';
+  const resetting = viewMode === 'reset';
+  const busy = loginLoading || regLoading || gmailBusy;
+  const error = resetting ? gmailError : registering ? regError : loginError;
+  const success = resetting ? null : registering ? regSuccess : loginSuccess;
+  const step = resetting ? (gmailResetToken ? 2 : gmailChallengeToken ? 1 : 0) : securityStep ? 1 : 0;
+  const steps = resetting ? ['Account', 'Email code', 'Password'] : ['Profile', 'Security'];
+  const heading = resetting
+    ? ['Reset password', 'Check your email', 'Set a new password'][step]
+    : registering
+      ? securityStep
+        ? 'Secure your account'
+        : 'Join the team'
+      : 'Welcome back';
+  const description = resetting
+    ? [
+        'Enter your username or verified recovery email.',
+        'Enter the six-digit code from your recovery email. It expires in 10 minutes.',
+        'Choose a new password for your worship account.',
+      ][step]
+    : registering
+      ? securityStep
+        ? 'Finish setting up your account for @' + regUsername + '.'
+        : 'Tell us your name and how you serve.'
+      : 'Sign in to see your songs, lineups and schedule.';
+  const submitLabel = resetting
+    ? ['Send code', 'Verify code', 'Save password'][step]
+    : registering
+      ? securityStep
+        ? 'Create account'
+        : 'Continue'
+      : 'Sign in';
+
+  const changeMode = (mode: typeof viewMode) => {
+    if (busy || mode === viewMode) return;
+    setLoginError(null);
+    setLoginSuccess(null);
+    setRegError(null);
+    setRegSuccess(null);
+    setGmailError(null);
+    setGmailChallengeToken(null);
+    setGmailResetToken(null);
+    setGmailVerifiedUsername(null);
+    setGmailOtpCode('');
+    setGmailNewPassword('');
+    setGmailConfirmPassword('');
+    setLoginPassword('');
+    setRegPassword('');
+    setRegConfirmPassword('');
+    setSecurityStep(false);
+    if (mode === 'reset') setGmailIdentifier(loginUsername);
+    setViewMode(mode);
+  };
+
+  const page = viewMode + step;
+  const title = React.useRef<HTMLHeadingElement>(null);
+  const previousPage = React.useRef(page);
+  useEffect(() => {
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    title.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [page]);
+
   return (
-    <div className="min-h-screen bg-[#100E0B] flex items-center justify-center p-0 sm:p-4 selection:bg-[#E5AF45]/30">
-      {/* Mobile viewport container matching reference layout */}
-      <div className="w-full sm:max-w-[430px] min-h-screen sm:min-h-[860px] sm:max-h-[96vh] bg-[#181510] text-[#FFF5E6] sm:rounded-[38px] shadow-2xl border-0 sm:border sm:border-[#393027] flex flex-col justify-between relative overflow-y-auto overflow-x-hidden animate-fade-in">
-        
-        {/* Organic curved waves overlay at top */}
-        <div className="absolute top-0 left-0 right-0 h-64 pointer-events-none opacity-20 overflow-hidden">
-          <svg
-            viewBox="0 0 430 260"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-full h-full object-cover"
-            preserveAspectRatio="none"
+    <main className="gateway">
+      <div className="entry-shell">
+        <aside className="entry-art" aria-label="Beholding Jesus Worship Team">
+          <div className="entry-brand">
+            <img src="/images/worship_team_profile.png" alt="" width="50" height="50" />
+            <div>
+              Beholding Jesus<span>Worship Team</span>
+            </div>
+          </div>
+          <div className="entry-motto">
+            Worship together.
+            <br />
+            <em>Anywhere, anytime.</em>
+          </div>
+        </aside>
+
+        <section className="entry-body" aria-labelledby="entry-heading">
+          {resetting ? (
+            <button
+              className="entry-link entry-back"
+              type="button"
+              disabled={busy}
+              onClick={() => changeMode('login')}
+            >
+              <ArrowLeft />
+              Back to sign in
+            </button>
+          ) : (
+            <div className="entry-switch" role="group" aria-label="Account options">
+              <button
+                type="button"
+                aria-pressed={!registering}
+                disabled={busy}
+                onClick={() => changeMode('login')}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                aria-pressed={registering}
+                disabled={busy}
+                onClick={() => changeMode('register')}
+              >
+                Register
+              </button>
+            </div>
+          )}
+
+          <div className="entry-intro">
+            <h1 ref={title} tabIndex={-1} id="entry-heading">
+              {heading}
+            </h1>
+            <p>{description}</p>
+          </div>
+          {(resetting || registering) && (
+            <ol className="entry-progress">
+              {steps.map((label, i) => (
+                <li key={label} aria-current={i === step ? 'step' : undefined} data-complete={i < step}>
+                  {i < step ? <CheckCircle2 /> : <span>{i + 1}</span>}
+                  {label}
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <form
+            key={page}
+            className="entry-form"
+            aria-busy={busy}
+            onSubmit={
+              registering
+                ? handleRegisterSubmit
+                : resetting
+                  ? gmailResetToken
+                    ? handleSaveGmailNewPassword
+                    : gmailChallengeToken
+                      ? handleVerifyGmailOtpOnly
+                      : handleSendGmailCode
+                  : handleLoginSubmit
+            }
           >
-            <path
-              d="M-20,40 C80,90 140,-10 260,60 C360,120 400,30 460,80 L460,-20 L-20,-20 Z"
-              fill="#E5AF45"
-            />
-            <path
-              d="M-30,120 C60,170 170,80 290,140 C380,190 420,110 470,160 L470,-20 L-30,-20 Z"
-              fill="#29231C"
-              opacity="0.6"
-            />
-          </svg>
-        </div>
-
-        {/* ============================================================ */}
-        {/* VIEW MODE: LANDING (Exact Match to Mockup) */}
-        {/* ============================================================ */}
-        {viewMode === 'landing' && (
-          <div className="flex-1 flex flex-col justify-between relative z-10">
-            {/* Top Content Block */}
-            <div className="px-6 pt-7 sm:pt-9 pb-2 flex flex-col items-center text-center">
-              {/* Circular Worship Team Emblem */}
-              <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden flex items-center justify-center transition-transform duration-300 hover:scale-105 border-2 border-[#E5AF45]/60 ring-2 ring-[#E5AF45]/20 shadow-xl bg-white p-0">
-                <img
-                  src="/images/worship_team_profile.png"
-                  alt="Beholding Jesus Worship Team"
-                  className="w-full h-full object-cover rounded-full"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/apple-touch-icon.png';
-                  }}
-                />
-              </div>
-
-              {/* Title & Subtitle */}
-              <h1 className="font-serif text-[29px] sm:text-[33px] text-[#FFF5E6] font-normal tracking-tight leading-[1.14] mt-3 sm:mt-4">
-                Worship Together.<br />
-                Anywhere, Anytime.
-              </h1>
-
-              <p className="text-[#B8ADA0] text-[13px] sm:text-[14px] max-w-[280px] sm:max-w-[300px] mx-auto leading-relaxed mt-2 font-normal">
-                Join our worship community, access songs, and be part of something greater.
-              </p>
-
-              {/* Action Buttons & Triad */}
-              <div className="flex flex-col items-center w-full max-w-[315px] mx-auto mt-4 sm:mt-5">
-                {/* Login Button */}
-                <button
-                  type="button"
-                  onClick={() => setViewMode('login')}
-                  className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] active:scale-[0.98] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all cursor-pointer group"
-                >
-                  <span>Login</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </button>
-
-                {/* Register Button */}
-                <button
-                  type="button"
-                  onClick={() => setViewMode('register')}
-                  className="w-full py-3.5 px-6 rounded-full bg-[#211C17] hover:bg-[#29231C] active:scale-[0.98] text-[#FFF5E6] border border-[#393027] hover:border-[#E5AF45]/40 font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-sm transition-all mt-2.5 cursor-pointer group"
-                >
-                  <span>Register</span>
-                  <ArrowRight className="w-4 h-4 text-[#E5AF45] group-hover:translate-x-1 transition-transform" />
-                </button>
-
-                {/* Divider: Get the App */}
-                <div className="w-full flex items-center gap-3 my-3.5 sm:my-4">
-                  <div className="flex-1 h-[1px] bg-[#393027]" />
-                  <span className="text-[11px] sm:text-xs text-[#B8ADA0] font-medium tracking-wide">
-                    Get the App
-                  </span>
-                  <div className="flex-1 h-[1px] bg-[#393027]" />
-                </div>
-
-                {/* Install App Button */}
-                <button
-                  type="button"
-                  onClick={handleInstallClick}
-                  className="w-full py-3.5 px-6 rounded-full bg-[#211C17] hover:bg-[#29231C] active:scale-[0.98] text-[#E5AF45] hover:text-[#FFC85C] border border-[#E5AF45]/40 hover:border-[#E5AF45] font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                >
-                  <span>Install App</span>
-                </button>
-
-                {/* Triad Features (Music, Community, Inspired) */}
-                <div className="w-full grid grid-cols-3 divide-x divide-[#393027] mt-4 text-center">
-                  <div className="flex flex-col items-center justify-center px-1">
-                    <Music2 className="w-5 h-5 text-[#E5AF45] stroke-[1.6]" />
-                    <span className="text-[10px] sm:text-[11px] text-[#FFF5E6] font-medium leading-tight mt-1.5">
-                      Worship<br />Music
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-center justify-center px-1">
-                    <Users className="w-5 h-5 text-[#E5AF45] stroke-[1.6]" />
-                    <span className="text-[10px] sm:text-[11px] text-[#FFF5E6] font-medium leading-tight mt-1.5">
-                      Community
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-center justify-center px-1">
-                    <Heart className="w-5 h-5 text-[#E5AF45] stroke-[1.6]" />
-                    <span className="text-[10px] sm:text-[11px] text-[#FFF5E6] font-medium leading-tight mt-1.5">
-                      Be Inspired
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Worship Silhouette with Golden Cross */}
-            <div className="w-full relative mt-auto block leading-none">
-              <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-[#181510] via-[#181510]/60 to-transparent pointer-events-none" />
-              <img
-                src="/images/gateway_cross_silhouette.png"
-                alt="Worship Congregation Facing Cross"
-                className="w-full h-[180px] sm:h-[210px] object-cover object-top block"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* VIEW MODE: LOGIN */}
-        {/* ============================================================ */}
-        {viewMode === 'login' && (
-          <div className="flex-1 flex flex-col justify-between relative z-10 px-6 pt-6 pb-6 animate-slide-up">
-            <div>
-              {/* Back button */}
-              <button
-                type="button"
-                onClick={() => setViewMode('landing')}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B8ADA0] hover:text-[#FFF5E6] bg-[#29231C] px-3 py-1.5 rounded-full border border-[#393027] shadow-sm transition-all active:scale-95 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
-
-              {/* Header */}
-              <div className="flex items-center gap-3 mt-4 mb-4">
-                <div className="w-12 h-12 rounded-2xl bg-[#100E0B] border border-[#E5AF45]/40 p-1 shadow-sm shrink-0 overflow-hidden">
-                  <img
-                    src="/images/worship_team_profile.png"
-                    alt="Emblem"
-                    className="w-full h-full object-cover rounded-xl"
+            <fieldset disabled={busy}>
+              {viewMode === 'login' && (
+                <>
+                  <Field
+                    id="username"
+                    icon={AtSign}
+                    label="Username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    placeholder="Enter your username"
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
                   />
-                </div>
-                <div>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
-                    Sign In
-                  </h2>
-                  <p className="text-xs text-[#B8ADA0] font-medium">
-                    Beholding Jesus Worship Team Portal
-                  </p>
-                </div>
-              </div>
-
-              {/* Login Form */}
-              <form onSubmit={handleLoginSubmit} className="space-y-3.5 mt-2">
-                {loginError && (
-                  <div className="p-3 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2 animate-fade-in">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
-                    <span>{loginError}</span>
-                  </div>
-                )}
-
-                {loginSuccess && (
-                  <div className="p-3 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/30 text-[#79BB8B] text-xs flex items-start gap-2 animate-fade-in">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#79BB8B]" />
-                    <span>{loginSuccess}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                    Username
-                  </label>
-                  <div className="relative">
-                    <AtSign className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={loginUsername}
-                      onChange={(e) => setLoginUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                      placeholder="e.g. mikoworship or anjelo"
-                      autoComplete="username"
-                      className="w-full text-xs pl-10 pr-3 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-bold text-[#B8ADA0]">
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGmailIdentifier(loginUsername);
-                        setGmailError(null);
-                        setViewMode('reset');
-                      }}
-                      className="text-[11px] font-bold text-[#E5AF45] hover:text-[#FFC85C] transition-colors cursor-pointer"
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showLoginPassword ? 'text' : 'password'}
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      autoComplete="current-password"
-                      className="w-full text-xs pl-10 pr-10 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginPassword(!showLoginPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#B8ADA0] hover:text-[#FFF5E6] cursor-pointer"
-                    >
-                      {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loginLoading || !loginUsername.trim() || !loginPassword.trim()}
-                  className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer mt-2"
-                >
-                  {loginLoading ? (
-                    <span>Signing In...</span>
-                  ) : (
-                    <>
-                      <span>Sign In & Enter App</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
-            </div>
-
-            {/* Bottom Switch Link */}
-            <div className="text-center pt-4">
-              <p className="text-xs text-[#B8ADA0]">
-                Don't have an account yet?{' '}
-                <button
-                  type="button"
-                  onClick={() => setViewMode('register')}
-                  className="font-bold text-[#E5AF45] underline underline-offset-2 hover:text-[#FFC85C] cursor-pointer"
-                >
-                  Register here
-                </button>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* VIEW MODE: SELF-SERVICE RESET PASSWORD */}
-        {/* ============================================================ */}
-        {viewMode === 'reset' && (
-          <div className="flex-1 flex flex-col justify-between relative z-10 px-6 pt-6 pb-6 animate-slide-up">
-            <div>
-              {/* Back button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setGmailChallengeToken(null);
-                  setGmailResetToken(null);
-                  setGmailVerifiedUsername(null);
-                  setGmailOtpCode('');
-                  setGmailNewPassword('');
-                  setGmailConfirmPassword('');
-                  setGmailError(null);
-                  setViewMode('login');
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B8ADA0] hover:text-[#FFF5E6] bg-[#29231C] px-3 py-1.5 rounded-full border border-[#393027] shadow-sm transition-all active:scale-95 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Sign In</span>
-              </button>
-
-              {/* Header */}
-              <div className="flex items-center gap-3 mt-4 mb-3">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#29231C] to-[#100E0B] border border-[#E5AF45]/50 flex items-center justify-center shadow-sm shrink-0">
-                  <KeyRound className="w-5 h-5 text-[#E5AF45]" />
-                </div>
-                <div>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
-                    Reset Password
-                  </h2>
-                  <p className="text-xs text-[#B8ADA0] font-medium">
-                    Verify your 6-digit email code to set a new password
-                  </p>
-                </div>
-              </div>
-
-              {/* 3-STEP EMAIL CODE RECOVERY */}
-                  {/* Step Progress Pills */}
-                  {(() => {
-                    const step = gmailResetToken ? 3 : gmailChallengeToken ? 2 : 1;
-                    return (
-                      <div className="grid grid-cols-3 gap-1.5 mb-3.5 text-[10px] font-bold">
-                        {[
-                          { n: 1, label: 'Send Code' },
-                          { n: 2, label: 'Verify Code' },
-                          { n: 3, label: 'New Password' }
-                        ].map((s) => (
-                          <div
-                            key={s.n}
-                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-xl border transition-all ${
-                              step === s.n
-                                ? 'bg-[#E5AF45]/20 border-[#E5AF45] text-[#FFC85C]'
-                                : step > s.n
-                                ? 'bg-emerald-950/35 border-[#79BB8B]/40 text-[#79BB8B]'
-                                : 'bg-[#211C17] border-[#393027] text-[#B8ADA0]/70'
-                            }`}
-                          >
-                            <span>{step > s.n ? '✓' : `${s.n}.`}</span>
-                            <span className="truncate">{s.label}</span>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
-
-                  {/* STEP 1: Enter Username or Linked Email */}
-                  {!gmailChallengeToken && !gmailResetToken && (
-                    <form onSubmit={handleSendGmailCode} className="space-y-3.5">
-                      <div className="p-3 rounded-2xl bg-[#211C17] border border-[#E5AF45]/25 text-[11px] text-[#B8ADA0] leading-relaxed">
-                        Enter your <strong className="text-[#FFF5E6]">@username</strong> or linked <strong className="text-[#FFF5E6]">email (optional)</strong> and we'll send you a 6-digit recovery code.
-                      </div>
-
-                      {gmailError && (
-                        <div className="p-3 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2 animate-fade-in">
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
-                          <span>{gmailError}</span>
-                        </div>
-                      )}
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          Username or Recovery Email *
-                        </label>
-                        <div className="relative">
-                          <Mail className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="text"
-                            required
-                            value={gmailIdentifier}
-                            onChange={(e) => setGmailIdentifier(e.target.value.trim())}
-                            placeholder="e.g. mikoworship or you@gmail.com / @yahoo.com"
-                            className="w-full text-xs pl-10 pr-3 py-3 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={gmailBusy || !gmailIdentifier.trim()}
-                        className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer"
-                      >
-                        <Mail className="w-4 h-4" />
-                        <span>{gmailBusy ? 'Sending 6-Digit Code...' : 'Send 6-Digit Code to Email'}</span>
+                  <Field
+                    id="password"
+                    icon={Lock}
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    label="Password"
+                    action={
+                      <button type="button" className="entry-link" onClick={() => changeMode('reset')}>
+                        Forgot password?
                       </button>
-                    </form>
-                  )}
-
-                  {/* STEP 2: Verify 6-Digit Code ONLY (New Password fields stay hidden until verified) */}
-                  {gmailChallengeToken && !gmailResetToken && (
-                    <form onSubmit={handleVerifyGmailOtpOnly} className="space-y-3.5 animate-fade-in">
-                      <div className="p-3 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/35 text-[#79BB8B] text-xs flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2">
-                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                          <span>
-                            If your account has a recovery email, check it for a 6-digit code. It expires in 10 minutes.
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGmailChallengeToken(null);
-                            setGmailOtpCode('');
-                            setGmailError(null);
-                          }}
-                          className="text-[11px] font-bold underline shrink-0 cursor-pointer text-[#FFC85C]"
-                        >
-                          Change
-                        </button>
-                      </div>
-
-                      {gmailError && (
-                        <div className="p-3 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2 animate-fade-in">
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
-                          <span>{gmailError}</span>
-                        </div>
-                      )}
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          Enter 6-Digit Code from Email *
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          maxLength={6}
-                          required
-                          autoFocus
-                          value={gmailOtpCode}
-                          onChange={(e) => setGmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          placeholder="000000"
-                          className="w-full text-center font-mono text-xl tracking-[0.5em] font-black py-3 rounded-2xl border border-[#E5AF45]/60 bg-[#211C17] text-[#FFC85C] focus:outline-none focus:border-[#FFC85C]"
-                        />
-                        <p className="text-[11px] text-[#B8ADA0] text-center mt-1.5">
-                          Code expires in 10 minutes. Check Spam if you don't see it.
-                        </p>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={gmailBusy || gmailOtpCode.length !== 6}
-                        className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>{gmailBusy ? 'Verifying Code...' : 'Verify Code'}</span>
-                      </button>
-                    </form>
-                  )}
-
-                  {/* STEP 3: Create New Password (ONLY shown after server verifies the 6-digit code) */}
-                  {gmailResetToken && (
-                    <form onSubmit={handleSaveGmailNewPassword} className="space-y-3 animate-fade-in">
-                      <div className="p-3 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/35 text-[#79BB8B] text-xs flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>
-                          Code verified{gmailVerifiedUsername ? <> for <strong>@{gmailVerifiedUsername}</strong></> : ''}! Create your new password below.
-                        </span>
-                      </div>
-
-                      {gmailError && (
-                        <div className="p-3 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2 animate-fade-in">
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
-                          <span>{gmailError}</span>
-                        </div>
-                      )}
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          New Password * (min 6 characters)
-                        </label>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type={showGmailPassword ? 'text' : 'password'}
-                            required
-                            autoFocus
-                            autoComplete="new-password"
-                            value={gmailNewPassword}
-                            onChange={(e) => setGmailNewPassword(e.target.value)}
-                            placeholder="Enter new password"
-                            className="w-full text-xs pl-10 pr-10 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowGmailPassword(!showGmailPassword)}
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#B8ADA0] hover:text-[#FFF5E6] cursor-pointer"
-                          >
-                            {showGmailPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#B8ADA0] mb-1">
-                          Confirm New Password *
-                        </label>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type={showGmailPassword ? 'text' : 'password'}
-                            required
-                            autoComplete="new-password"
-                            value={gmailConfirmPassword}
-                            onChange={(e) => setGmailConfirmPassword(e.target.value)}
-                            placeholder="Re-type new password"
-                            className={`w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border bg-[#211C17] text-[#FFF5E6] focus:outline-none ${
-                              gmailConfirmPassword && gmailNewPassword !== gmailConfirmPassword
-                                ? 'border-[#E57373]'
-                                : gmailConfirmPassword && gmailNewPassword === gmailConfirmPassword
-                                ? 'border-[#79BB8B]'
-                                : 'border-[#393027] focus:border-[#E5AF45]'
-                            }`}
-                          />
-                        </div>
-                        {gmailConfirmPassword && gmailNewPassword !== gmailConfirmPassword && (
-                          <p className="text-[11px] text-[#E57373] font-semibold flex items-center gap-1.5 mt-1.5 px-0.5">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>Passwords do not match.</span>
-                          </p>
-                        )}
-                        {gmailConfirmPassword && gmailNewPassword === gmailConfirmPassword && gmailNewPassword.length >= 6 && (
-                          <p className="text-[11px] text-[#79BB8B] font-semibold flex items-center gap-1.5 mt-1.5 px-0.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>Passwords match</span>
-                          </p>
-                        )}
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={
-                          gmailBusy ||
-                          gmailNewPassword.length < 6 ||
-                          gmailNewPassword !== gmailConfirmPassword
+                    }
+                    placeholder="Enter your password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                  />
+                </>
+              )}
+              {registering && !securityStep && (
+                <>
+                  <Field
+                    id="full-name"
+                    label="Full name"
+                    icon={User}
+                    autoComplete="name"
+                    placeholder="First and last name"
+                    value={regFullName}
+                    onChange={(e) => setRegFullName(e.target.value)}
+                    required
+                    minLength={2}
+                  />
+                  <Field
+                    id="register-username"
+                    label="Username"
+                    icon={AtSign}
+                    required
+                    minLength={3}
+                    maxLength={25}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="Choose a username"
+                    value={regUsername}
+                    onChange={(e) => {
+                      const username = e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '');
+                      if (username !== regUsername) {
+                        setRegUsername(username);
+                        setUsernameStatus({ checking: username.length >= 3 });
+                      }
+                    }}
+                    aria-invalid={usernameStatus.available === false}
+                    hint={
+                      <span
+                        role="status"
+                        className={
+                          usernameStatus.available === true
+                            ? 'entry-good'
+                            : usernameStatus.available === false
+                              ? 'entry-error'
+                              : ''
                         }
-                        className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer mt-1"
                       >
-                        <KeyRound className="w-4 h-4" />
-                        <span>{gmailBusy ? 'Saving Password...' : 'Save New Password'}</span>
-                      </button>
-                    </form>
-                  )}
-                <p className="text-[11px] text-[#B8ADA0] text-center mt-4">
-                  No verified email? If you can sign in, go to Profile → Recovery email. Otherwise, contact a Worship Team Admin.
-                </p>
-              </div>
-
-            <div className="text-center pt-4">
-              <p className="text-xs text-[#B8ADA0]">
-                Remembered your password?{' '}
-                <button
-                  type="button"
-                  onClick={() => setViewMode('login')}
-                  className="font-bold text-[#E5AF45] underline underline-offset-2 hover:text-[#FFC85C] cursor-pointer"
-                >
-                  Sign In
-                </button>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* VIEW MODE: REGISTER */}
-        {/* ============================================================ */}
-        {viewMode === 'register' && (
-          <div className="flex-1 flex flex-col justify-between relative z-10 px-6 pt-6 pb-6 animate-slide-up">
-            <div>
-              {/* Back button */}
-              <button
-                type="button"
-                onClick={() => setViewMode('landing')}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B8ADA0] hover:text-[#FFF5E6] bg-[#29231C] px-3 py-1.5 rounded-full border border-[#393027] shadow-sm transition-all active:scale-95 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
-
-              {/* Header */}
-              <div className="flex items-center gap-3 mt-3 mb-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#100E0B] border border-[#E5AF45]/40 p-1 shadow-sm shrink-0 overflow-hidden">
-                  <img
-                    src="/images/worship_team_profile.png"
-                    alt="Emblem"
-                    className="w-full h-full object-cover rounded-xl"
-                  />
-                </div>
-                <div>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#FFF5E6] leading-tight">
-                    Create Account
-                  </h2>
-                  <p className="text-[11px] text-[#B8ADA0] font-medium">
-                    Join Beholding Jesus Worship Ministry
-                  </p>
-                </div>
-              </div>
-
-              {/* Register Form */}
-              <form onSubmit={handleRegisterSubmit} className="space-y-2.5">
-                {regError && (
-                  <div className="p-2.5 rounded-2xl bg-red-950/40 border border-[#E57373]/30 text-[#E57373] text-xs flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E57373]" />
-                    <span>{regError}</span>
-                  </div>
-                )}
-
-                {regSuccess && (
-                  <div className="p-2.5 rounded-2xl bg-emerald-950/40 border border-[#79BB8B]/30 text-[#79BB8B] text-xs flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-[#79BB8B]" />
-                    <span>{regSuccess}</span>
-                  </div>
-                )}
-
-                {/* Full Name */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                    Full Name *
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={regFullName}
-                      onChange={(e) => setRegFullName(e.target.value)}
-                      placeholder="e.g. John Miko Sarsalijo"
-                      className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                    />
-                  </div>
-                </div>
-
-                {/* Username */}
-                <div>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <label className="text-[11px] font-bold text-[#B8ADA0]">
-                      Username *
-                    </label>
-                    {usernameStatus.checking ? (
-                      <span className="text-[10px] text-[#B8ADA0]">Checking...</span>
-                    ) : usernameStatus.available !== undefined ? (
-                      <span className={`text-[10px] font-bold ${usernameStatus.available ? 'text-[#79BB8B]' : 'text-[#E57373]'}`}>
-                        {usernameStatus.message}
+                        {usernameStatus.checking
+                          ? 'Checking username…'
+                          : usernameStatus.message || '3–25 letters, numbers, periods or underscores.'}
                       </span>
-                    ) : null}
-                  </div>
-                  <div className="relative">
-                    <AtSign className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={regUsername}
-                      onChange={(e) => setRegUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
-                      placeholder="e.g. mikoworship"
-                      className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                    />
-                  </div>
-                </div>
-
-                {/* Recovery Email (Optional / Recommended) */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                    Recovery Email <span className="text-[#E5AF45] font-medium">(Gmail, Yahoo, Outlook, etc.)</span>
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#B8ADA0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="email"
-                      value={regEmail}
-                      onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="e.g. name@gmail.com or name@yahoo.com"
-                      autoComplete="email"
-                      className="w-full text-xs pl-10 pr-3 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                    />
-                  </div>
-                  <p className="text-[11px] text-[#B8ADA0]">We’ll send a code after signup to verify this address.</p>
-                </div>
-
-                {/* Ministry Role & Conditional Vocal Range */}
-                {(() => {
-                  const isVocalRole = isVocalRoleTitle(regRoleTitle);
-                  return (
-                    <div className={isVocalRole ? "grid grid-cols-2 gap-2" : "space-y-1"}>
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                          Ministry Role
-                        </label>
+                    }
+                  />
+                  <div className="entry-roles">
+                    <div className="entry-field">
+                      <label htmlFor="ministry-role">Ministry role</label>
+                      <div className="entry-control">
                         <select
+                          id="ministry-role"
                           value={regRoleTitle}
                           onChange={(e) => {
-                            const newRole = e.target.value;
-                            setRegRoleTitle(newRole);
-                            setRegInstrument(deriveInstrumentForRole(newRole));
-                            if (!isVocalRoleTitle(newRole)) {
-                              setRegVocalRange('Instrumentalist');
-                            } else if (regVocalRange === 'Instrumentalist') {
-                              setRegVocalRange('Soprano');
-                            }
+                            const role = e.target.value;
+                            setRegRoleTitle(role);
+                            setRegInstrument(deriveInstrumentForRole(role));
+                            if (!isVocalRoleTitle(role)) setRegVocalRange('Instrumentalist');
+                            else if (regVocalRange === 'Instrumentalist') setRegVocalRange('Soprano');
                           }}
-                          className="w-full text-xs px-2.5 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm cursor-pointer font-medium"
                         >
                           {MINISTRY_ROLE_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value} className="bg-[#211C17] text-[#FFF5E6]">
+                            <option key={opt.value} value={opt.value}>
                               {opt.label}
                             </option>
                           ))}
                         </select>
+                        <ChevronDown />
                       </div>
-
-                      {isVocalRole && (
-                        <div>
-                          <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                            Vocal Range
-                          </label>
+                    </div>
+                    {isVocalRoleTitle(regRoleTitle) && (
+                      <div className="entry-field">
+                        <label htmlFor="vocal-range">Vocal range</label>
+                        <div className="entry-control">
                           <select
+                            id="vocal-range"
                             value={regVocalRange}
-                            onChange={(e) => setRegVocalRange(e.target.value as any)}
-                            className="w-full text-xs px-2.5 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm cursor-pointer font-medium"
+                            onChange={(e) => setRegVocalRange(e.target.value as TeamMember['vocal_range'])}
                           >
                             {VOCAL_RANGES.map((range) => (
-                              <option key={range} value={range} className="bg-[#211C17] text-[#FFF5E6]">
-                                {range}
-                              </option>
+                              <option key={range}>{range}</option>
                             ))}
                           </select>
+                          <ChevronDown />
                         </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* Password & Confirm */}
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                      Password *
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-3.5 h-3.5 text-[#B8ADA0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type={showRegPassword ? 'text' : 'password'}
-                        required
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="min 6 chars"
-                        className="w-full text-xs pl-8 pr-2 py-2.5 rounded-2xl border border-[#393027] bg-[#211C17] text-[#FFF5E6] focus:outline-none focus:border-[#E5AF45] shadow-sm font-medium"
-                      />
-                    </div>
+                      </div>
+                    )}
                   </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#B8ADA0] mb-0.5">
-                      Confirm Password *
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-3.5 h-3.5 text-[#B8ADA0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type={showRegPassword ? 'text' : 'password'}
-                        required
-                        value={regConfirmPassword}
-                        onChange={(e) => setRegConfirmPassword(e.target.value)}
-                        placeholder="re-type"
-                        className={`w-full text-xs pl-8 pr-2 py-2.5 rounded-2xl border bg-[#211C17] text-[#FFF5E6] focus:outline-none shadow-sm font-medium transition-colors ${
-                          regConfirmPassword && regPassword !== regConfirmPassword
-                            ? 'border-[#E57373] focus:border-[#E57373]'
-                            : regConfirmPassword && regPassword === regConfirmPassword
-                            ? 'border-[#79BB8B] focus:border-[#79BB8B]'
-                            : 'border-[#393027] focus:border-[#E5AF45]'
-                        }`}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Password Validation Feedback */}
-                {regConfirmPassword && regPassword !== regConfirmPassword && (
-                  <p className="text-[11px] text-[#E57373] font-semibold flex items-center gap-1.5 mt-0.5 px-1 animate-fade-in">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#E57373]" />
-                    <span>Passwords do not match. Please ensure both fields are identical.</span>
-                  </p>
+                </>
+              )}
+              {registering && securityStep && (
+                <>
+                  <input type="hidden" autoComplete="username" name="username" value={regUsername} />
+                  <Field
+                    id="recovery-email"
+                    label="Recovery email"
+                    action={<span>Optional</span>}
+                    icon={Mail}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    hint="Verify by email after signup to reset your password yourself."
+                  />
+                  <PasswordPair
+                    password={regPassword}
+                    confirm={regConfirmPassword}
+                    setPassword={setRegPassword}
+                    setConfirm={setRegConfirmPassword}
+                  />
+                </>
+              )}
+              {resetting && !gmailChallengeToken && !gmailResetToken && (
+                <Field
+                  id="recovery-account"
+                  label="Username or recovery email"
+                  icon={Mail}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  required
+                  value={gmailIdentifier}
+                  placeholder="Username or email"
+                  onChange={(e) => setGmailIdentifier(e.target.value.trim())}
+                />
+              )}
+              {resetting && gmailChallengeToken && (
+                <>
+                  <Field
+                    id="email-code"
+                    label="Verification code"
+                    icon={KeyRound}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={gmailOtpCode}
+                    onChange={(e) => setGmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    hint="Check your spam folder if the email hasn’t arrived."
+                  />
+                  <button
+                    type="button"
+                    className="entry-link"
+                    onClick={() => {
+                      setGmailChallengeToken(null);
+                      setGmailOtpCode('');
+                      setGmailError(null);
+                    }}
+                  >
+                    Change account or request a new code
+                  </button>
+                </>
+              )}
+              {resetting && gmailResetToken && (
+                <PasswordPair
+                  password={gmailNewPassword}
+                  confirm={gmailConfirmPassword}
+                  setPassword={setGmailNewPassword}
+                  setConfirm={setGmailConfirmPassword}
+                />
+              )}
+              {error && (
+                <p className="entry-feedback entry-error" role="alert">
+                  <AlertCircle />
+                  {error}
+                </p>
+              )}
+              {success && (
+                <p className="entry-feedback entry-good" role="status">
+                  <CheckCircle2 />
+                  {success}
+                </p>
+              )}
+              <div className="entry-actions">
+                {registering && securityStep && (
+                  <button
+                    type="button"
+                    className="entry-previous"
+                    onClick={() => {
+                      setSecurityStep(false);
+                      setRegError(null);
+                    }}
+                  >
+                    <ArrowLeft />
+                    Back
+                  </button>
                 )}
-                {regConfirmPassword && regPassword === regConfirmPassword && regPassword.length >= 6 && (
-                  <p className="text-[11px] text-[#79BB8B] font-semibold flex items-center gap-1.5 mt-0.5 px-1 animate-fade-in">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#79BB8B]" />
-                    <span>Passwords match</span>
-                  </p>
-                )}
-
                 <button
                   type="submit"
+                  className="entry-submit"
                   disabled={
-                    regLoading ||
-                    !regFullName.trim() ||
-                    !regUsername.trim() ||
-                    !regPassword ||
-                    regPassword !== regConfirmPassword ||
-                    usernameStatus.available === false
+                    busy ||
+                    (registering &&
+                      !securityStep &&
+                      (usernameStatus.checking || usernameStatus.available === false))
                   }
-                  className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#E5AF45] to-[#D69F35] hover:from-[#FFC85C] hover:to-[#E5AF45] text-[#100E0B] font-black text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_18px_rgba(229,175,69,0.3)] transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer mt-3"
                 >
-                  {regLoading ? (
-                    <span>Creating Account...</span>
+                  {busy ? (
+                    <>
+                      <LoaderCircle className="animate-spin" />
+                      Please wait…
+                    </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4 text-[#100E0B]" />
-                      <span>Create Account & Enter</span>
+                      {submitLabel}
+                      <ArrowRight />
                     </>
                   )}
                 </button>
-              </form>
-            </div>
-
-            {/* Bottom Switch Link */}
-            <div className="text-center pt-3">
-              <p className="text-xs text-[#B8ADA0]">
-                Already have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => setViewMode('login')}
-                  className="font-bold text-[#E5AF45] underline underline-offset-2 hover:text-[#FFC85C] cursor-pointer"
-                >
-                  Sign In
-                </button>
-              </p>
-            </div>
-          </div>
-        )}
-
+              </div>
+            </fieldset>
+          </form>
+          {resetting && step === 0 && (
+            <p className="entry-note">No verified email? Contact a worship team admin for help.</p>
+          )}
+          {!resetting && (
+            <button type="button" className="entry-install" onClick={handleInstallClick}>
+              <Download />
+              Install app
+            </button>
+          )}
+        </section>
         {/* Install Help Bottom Sheet Modal */}
         {showInstallHelp && (
           <div
@@ -1129,12 +804,11 @@ export const AuthGatewayView: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-[#393027]">
                 <div className="flex items-center gap-2">
                   <Download className="w-5 h-5 text-[#E5AF45]" />
-                  <h3 className="text-sm font-bold text-[#FFF5E6]">
-                    Install Worship Team App
-                  </h3>
+                  <h3 className="text-sm font-bold text-[#FFF5E6]">Install Worship Team App</h3>
                 </div>
                 <button
                   onClick={() => setShowInstallHelp(false)}
+                  aria-label="Close install help"
                   className="p-1 rounded-full text-[#B8ADA0] hover:text-[#FFF5E6] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
@@ -1147,7 +821,8 @@ export const AuthGatewayView: React.FC = () => {
                     <span>📱 iPhone / iPad (Safari)</span>
                   </p>
                   <p className="leading-relaxed">
-                    1. Tap the <strong>Share</strong> button (square with arrow up at the bottom).<br />
+                    1. Tap the <strong>Share</strong> button (square with arrow up at the bottom).
+                    <br />
                     2. Scroll down and tap <strong>"Add to Home Screen"</strong>.<br />
                     3. Tap <strong>"Add"</strong> in the top right.
                   </p>
@@ -1158,7 +833,8 @@ export const AuthGatewayView: React.FC = () => {
                     <span>🤖 Android / Chrome / PC</span>
                   </p>
                   <p className="leading-relaxed">
-                    Tap the <strong>Menu (⋮)</strong> in your browser and select <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
+                    Tap the <strong>Menu (⋮)</strong> in your browser and select{' '}
+                    <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
                   </p>
                 </div>
               </div>
@@ -1174,6 +850,6 @@ export const AuthGatewayView: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 };
