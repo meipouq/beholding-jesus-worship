@@ -1,5 +1,5 @@
 import { notify } from '../common/ToastRegion';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Plus,
   Radio,
@@ -27,8 +27,57 @@ import type { ServiceLineup } from '../../types';
 import { LeaderNames, SongLead } from '../common/RoleIdentity';
 import type { getLineupSchedule } from '../../utils/serviceSchedule';
 import { formatDisplayTime } from '../../utils/timeFormat';
-import { songSections, youtubeVideoId } from '../../utils/lineupCard';
+import { songSections, youtubeThumbnailUrl, youtubeVideoId } from '../../utils/lineupCard';
 import './lineup-cards.css';
+
+function TrackPlayButton({
+  title,
+  videoId,
+  onPlay,
+}: {
+  title: string;
+  videoId: string;
+  onPlay: () => void;
+}) {
+  const thumbUrl = youtubeThumbnailUrl('https://www.youtube.com/watch?v=' + videoId);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [videoId]);
+
+  if (!thumbUrl || failed) {
+    return (
+      <button
+        className="set-play"
+        aria-label={'Play ' + title + ' on YouTube'}
+        onClick={onPlay}
+      >
+        <Play fill="currentColor" aria-hidden="true" /> Play
+      </button>
+    );
+  }
+
+  return (
+    <button
+      className="set-play set-thumb"
+      aria-label={'Play ' + title + ' on YouTube'}
+      title={'Play ' + title + ' on YouTube'}
+      onClick={onPlay}
+    >
+      <img
+        src={thumbUrl}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+      />
+      <span className="set-thumb-play" aria-hidden="true">
+        <Play fill="currentColor" />
+      </span>
+    </button>
+  );
+}
 
 type Entry = ReturnType<typeof getLineupSchedule>[number];
 
@@ -141,7 +190,7 @@ export function LineupCard({
               const artist = item.artist || original?.artist;
               const key = item.selected_key || item.original_key || original?.original_key || '—';
               return (
-                <div className="set-track" key={item.id || i}>
+                <div className={'set-track' + (video ? ' has-thumb' : '')} key={item.id || i}>
                   <details>
                     <summary>
                       <span className="set-num">{String(offset + i + 1).padStart(2, '0')}</span>
@@ -170,13 +219,11 @@ export function LineupCard({
                     </div>
                   </details>
                   {video && (
-                    <button
-                      className="set-play"
-                      aria-label={'Play ' + item.title + ' on YouTube'}
-                      onClick={() => playVideo(item.title, 'https://www.youtube.com/watch?v=' + video)}
-                    >
-                      <Play fill="currentColor" aria-hidden="true" /> Play
-                    </button>
+                    <TrackPlayButton
+                      title={item.title}
+                      videoId={video}
+                      onPlay={() => playVideo(item.title, 'https://www.youtube.com/watch?v=' + video)}
+                    />
                   )}
                 </div>
               );

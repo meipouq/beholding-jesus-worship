@@ -220,6 +220,10 @@
   padding: 6px 76px 6px 0;
   min-height: 54px;
 }
+.set-track.has-thumb summary {
+  padding-right: 88px;
+  min-height: 56px;
+}
 .set-num {
   color: #ad9e89;
   font-size: 11px;
@@ -295,6 +299,50 @@
 .set-play svg {
   width: 13px;
   height: 13px;
+}
+.set-play.set-thumb {
+  top: 6px;
+  width: 78px;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #100e0b;
+  border: 1px solid #67502b;
+  box-shadow: 0 2px 6px #0006;
+}
+.set-play.set-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 180ms ease;
+}
+.set-play.set-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #0001, #0005);
+  z-index: 1;
+  pointer-events: none;
+}
+.set-thumb-play {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: #fff;
+  background: #ae2927e6;
+  border: 1px solid #ff9b92aa;
+  box-shadow: 0 2px 6px #0008;
+}
+.set-thumb-play svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
 }
 .set-info {
   background: #15120e;
@@ -404,6 +452,16 @@
   .set-top button:hover {
     filter: brightness(1.25);
   }
+  .set-play.set-thumb:hover {
+    filter: none;
+    border-color: var(--gold);
+  }
+  .set-play.set-thumb:hover img {
+    transform: scale(1.06);
+  }
+  .set-play.set-thumb:hover .set-thumb-play {
+    background: #d23d35;
+  }
   .set-track summary:hover,
   .set-card footer button:hover,
   .set-tabs button:hover {
@@ -422,5 +480,14 @@
   .set-track summary {
     gap: 5px;
     grid-template-columns: 17px minmax(0, 1fr) auto;
+  }
+  .set-track.has-thumb summary {
+    padding-right: 76px;
+    min-height: 54px;
+  }
+  .set-play.set-thumb {
+    top: 8px;
+    width: 68px;
+    height: 38px;
   }
 }

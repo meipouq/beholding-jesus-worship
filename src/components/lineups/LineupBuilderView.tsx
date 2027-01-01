@@ -39,7 +39,7 @@ import { LineupPrintModal } from './LineupPrintModal';
 import { LineupShareModal } from './LineupShareModal';
 import { SongEditModal } from '../songs/SongEditModal';
 import { canSingInLineup } from '../../utils/teamRoles';
-import { youtubeVideoId } from '../../utils/lineupCard';
+import { youtubeThumbnailUrl, youtubeVideoId } from '../../utils/lineupCard';
 import { cleanLineupNotes } from '../../utils/lineupPublishing';
 import { TimePicker } from '../common/TimePicker';
 import {
@@ -58,6 +58,47 @@ const KEYS = [
 ];
 
 const CATEGORIES = ['JOYFUL', 'SOLEMN', 'UPLIFTING', 'FAST PRAISE', 'SLOW WORSHIP', 'HYMNS', 'CALL TO WORSHIP', 'OFFERTORY', 'CLOSING'];
+
+const YouTubePreviewThumb: React.FC<{
+  title: string;
+  url?: string;
+  onPlay: (title: string, watchUrl: string) => void;
+  className?: string;
+}> = ({ title, url, onPlay, className = 'w-20' }) => {
+  const videoId = youtubeVideoId(url);
+  const thumbUrl = youtubeThumbnailUrl(url);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [videoId]);
+
+  if (!videoId || !thumbUrl || failed) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onPlay(title, 'https://www.youtube.com/watch?v=' + videoId)}
+      aria-label={'Play ' + title + ' on YouTube'}
+      title={'Play ' + title + ' on YouTube'}
+      className={`${className} aspect-video shrink-0 relative rounded-lg overflow-hidden border border-[#393027] hover:border-[#E5AF45] bg-[#100E0B] group cursor-pointer transition-colors`}
+    >
+      <img
+        src={thumbUrl}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+      />
+      <span className="absolute inset-0 bg-black/25 group-hover:bg-black/15 transition-colors flex items-center justify-center">
+        <span className="w-6 h-6 rounded-full bg-[#AE2927]/90 border border-[#FF9B92]/70 flex items-center justify-center shadow-sm">
+          <Play className="w-3 h-3 text-white ml-0.5" fill="currentColor" aria-hidden="true" />
+        </span>
+      </span>
+    </button>
+  );
+};
 
 interface LineupBuilderViewProps {
   lineupId: string | null;
@@ -857,8 +898,13 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                       {parsedPreview.songs.map((item, idx) => (
                         <div
                           key={item.id}
-                          className="rounded-xl bg-[#181510] border border-[#393027] px-3 py-2 flex items-center justify-between gap-2"
+                          className="rounded-xl bg-[#181510] border border-[#393027] px-2.5 py-2 flex items-center justify-between gap-2.5"
                         >
+                          <YouTubePreviewThumb
+                            title={item.title}
+                            url={item.youtube_url}
+                            onPlay={playVideo}
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-[10px] font-black text-[#E5AF45]">#{idx + 1}</span>
@@ -1044,9 +1090,14 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                       {aiSuggestion.songs.map((item, idx) => (
                         <div
                           key={`${item.song.id}-${idx}`}
-                          className="rounded-xl bg-[#181510] border border-[#393027] px-3 py-2 flex items-center justify-between gap-2"
+                          className="rounded-xl bg-[#181510] border border-[#393027] px-2.5 py-2 flex items-center justify-between gap-2.5"
                         >
-                          <div className="min-w-0">
+                          <YouTubePreviewThumb
+                            title={item.song.title}
+                            url={item.song.youtube_url}
+                            onPlay={playVideo}
+                          />
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-[10px] font-black text-[#E5AF45]">#{idx + 1}</span>
                               <span className="text-xs font-bold text-[#FFF5E6] truncate">{item.song.title}</span>
@@ -1335,6 +1386,20 @@ export const LineupBuilderView: React.FC<LineupBuilderViewProps> = ({ lineupId, 
                           </button>
                         )}
                       </div>
+                      {videoId && (
+                        <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-[#393027] bg-[#100E0B] p-2">
+                          <YouTubePreviewThumb
+                            title={item.title}
+                            url={videoLink}
+                            onPlay={playVideo}
+                            className="w-28"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-[#FFF5E6] truncate">YouTube Preview Ready</p>
+                            <p className="text-[10px] text-[#B8ADA0] mt-0.5">Tap thumbnail to play in-app</p>
+                          </div>
+                        </div>
+                      )}
                       {videoLink.trim() && !videoId && <small>Use a YouTube video link to enable Play.</small>}
                     </div>
                     <label>

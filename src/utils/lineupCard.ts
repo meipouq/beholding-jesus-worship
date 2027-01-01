@@ -19,6 +19,11 @@ export function youtubeVideoId(value?: string) {
   }
 }
 
+export function youtubeThumbnailUrl(value?: string) {
+  const id = youtubeVideoId(value);
+  return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : undefined;
+}
+
 // Only combine consecutive categories. A return to Joyful after Solemn stays in place.
 export function songSections(items: LineupSongItem[] = []) {
   const sections: { category: string; songs: LineupSongItem[]; offset: number }[] = [];
