@@ -29,7 +29,82 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const { prompt, songs, members, currentLeaderIds } = body || {};
+    const { mode, rawText, prompt, songs, members, currentLeaderIds } = body || {};
+
+    // MODE: PARSE ANY PASTED LINEUP MESSAGE (Messenger / Viber / SMS)
+    if (mode === 'parse') {
+      if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
+        return res.status(400).json({ error: 'rawText is required for parse mode' });
+      }
+
+      const parseInstruction = `You are a worship lineup parser for Beholding Jesus Church Worship Team.
+Extract a structured worship service lineup from ANY messy pasted text (Messenger, Viber, SMS, bullets, emojis, English or Taglish).
+
+Strict Rules:
+1. Extract the service title and serviceDate (YYYY-MM-DD, if present).
+2. Extract every song in exact order with title, artist, category (uppercase e.g. JOYFUL, SOLEMN, FAST PRAISE, SLOW WORSHIP, HYMNS, UPLIFTING, THANKSGIVING, CLOSING), and key (only if explicitly written).
+3. Copy youtube_url EXACTLY verbatim from rawText ONLY. NEVER invent, guess, or modify a YouTube URL. If a song has no YouTube URL in rawText, return "".
+4. If a song matches an entry in the provided songs library, include its exact matchedSongId verbatim.
+5. Return valid JSON ONLY matching the schema.`;
+
+      const parseInput = JSON.stringify({
+        rawText: rawText.slice(0, 6000),
+        songs: Array.isArray(songs) ? songs.slice(0, 120) : [],
+        members: Array.isArray(members) ? members.slice(0, 50) : [],
+      });
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const geminiResp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: parseInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: parseInput }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                title: { type: 'STRING' },
+                serviceDate: { type: 'STRING' },
+                serviceTime: { type: 'STRING' },
+                songs: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      title: { type: 'STRING' },
+                      artist: { type: 'STRING' },
+                      category: { type: 'STRING' },
+                      youtube_url: { type: 'STRING' },
+                      key: { type: 'STRING' },
+                      matchedSongId: { type: 'STRING' },
+                    },
+                    required: ['title', 'category'],
+                  },
+                },
+              },
+              required: ['title', 'songs'],
+            },
+            temperature: 0.1,
+          },
+        }),
+      });
+
+      if (!geminiResp.ok) {
+        const errText = await geminiResp.text();
+        return res.status(502).json({ error: 'Gemini upstream error', details: errText.slice(0, 300) });
+      }
+
+      const geminiJson = await geminiResp.json();
+      const rawOutput = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawOutput) {
+        return res.status(502).json({ error: 'Empty response from Gemini' });
+      }
+
+      return res.status(200).json(JSON.parse(rawOutput));
+    }
+
     if (!prompt || !Array.isArray(songs) || songs.length === 0) {
       return res.status(400).json({ error: 'prompt and non-empty songs array are required' });
     }
@@ -98,12 +173,12 @@ Strict Rules:
     }
 
     const geminiJson = await geminiResp.json();
-    const rawText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
+    const geminiRawText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!geminiRawText) {
       return res.status(502).json({ error: 'Empty response from Gemini' });
     }
 
-    const parsed = JSON.parse(rawText);
+    const parsed = JSON.parse(geminiRawText);
     return res.status(200).json(parsed);
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Unexpected AI handler error' });
